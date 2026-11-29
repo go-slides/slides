@@ -214,6 +214,7 @@ func (o *options) buildFlags(cmd *cobra.Command) {
 	f.BoolVar(&o.bare, "bare", false, "stack the slides without the presenting script")
 	f.BoolVar(&o.pdf, "pdf", false, "write a PDF, one page per slide, text and shapes as vectors (also chosen by -o file.pdf)")
 	f.BoolVar(&o.pdfRaster, "pdf-raster", false, "write a PDF whose pages are each one image of the slide, instead of vectors")
+	f.StringVar(&o.pdfRasterFormat, "pdf-raster-format", "", "how --pdf-raster stores a page: `png` (lossless, default) or jpeg (lossy, much smaller, --jpeg-quality)")
 	f.BoolVar(&o.pptx, "pptx", false, "write an editable PowerPoint deck — text boxes, shapes, pictures, fonts embedded — with the speaker notes (also chosen by -o file.pptx)")
 	f.BoolVar(&o.pptxRaster, "pptx-raster", false, "write a PowerPoint deck whose slides are each one picture, as marp-cli does")
 	f.BoolVar(&o.odp, "odp", false, "write an editable OpenDocument presentation, with the speaker notes (also chosen by -o file.odp)")

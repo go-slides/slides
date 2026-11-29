@@ -112,6 +112,18 @@ func (o *options) pdfOptions() export.PDFOptions {
 	}
 }
 
+// rasterFormat names how --pdf-raster stores a page: "png" (deflated pixels,
+// lossless, the default) or "jpeg" (DCTDecode, lossy, --jpeg-quality).
+func rasterFormat(v string) (string, error) {
+	switch strings.ToLower(v) {
+	case "png", "lossless":
+		return "png", nil
+	case "jpeg", "jpg":
+		return "jpeg", nil
+	}
+	return "", fmt.Errorf("%q is not png or jpeg", v)
+}
+
 func imageFormat(v string) (string, error) {
 	switch strings.ToLower(v) {
 	case "png":
@@ -167,6 +179,16 @@ func exportBytes(e env, o *options, b *slides.Build, opts export.Options, path, 
 	var notes []string
 	defer func() { e.warn(anims.Describe(kind, notes...)) }()
 	var buf bytes.Buffer
+	if o.pdfRasterFormat != "" {
+		f, err := rasterFormat(o.pdfRasterFormat)
+		if err != nil {
+			return nil, fmt.Errorf("--pdf-raster-format: %w", err)
+		}
+		o.pdfRasterFormat = f
+		if !o.pdfRaster {
+			return nil, fmt.Errorf("--pdf-raster-format needs --pdf-raster")
+		}
+	}
 	if o.pdfFragments && o.pdfRaster {
 		return nil, fmt.Errorf("--pdf-fragments needs the vector PDF: --pdf-raster draws each page as one image of the slide")
 	}
@@ -174,7 +196,13 @@ func exportBytes(e env, o *options, b *slides.Build, opts export.Options, path, 
 	case "pdf":
 		pdf := export.NewPDFWith(d, o.pdfOptions())
 		var err error
-		if o.pdfRaster {
+		if o.pdfRaster && o.pdfRasterFormat == "jpeg" {
+			// Lossy and small: each page is the JPEG the slide was encoded
+			// to (--jpeg-quality), embedded untouched.
+			err = export.EachEncoded(ctx, d, opts, "jpeg", func(_ int, data []byte) error {
+				return pdf.AddJPEG(data)
+			})
+		} else if o.pdfRaster {
 			// The escape hatch: every page one image, as before vectors.
 			err = export.Each(ctx, d, opts, func(_ int, img *image.RGBA) error {
 				pdf.Add(img)

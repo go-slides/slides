@@ -29,6 +29,8 @@ type options struct {
 
 	pdf       bool
 	pdfRaster bool // --pdf-raster: the PDF's pages as images
+
+	pdfRasterFormat string // --pdf-raster-format: png (lossless, default) or jpeg
 	// pdfFragments is --pdf-fragments: one page for each step of a slide's
 	// fragmented list.
 	pdfFragments bool
