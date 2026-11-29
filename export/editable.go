@@ -17,6 +17,7 @@ import (
 	"github.com/go-webengine/engine/css"
 	"github.com/go-webengine/engine/officecanvas"
 	"github.com/go-webengine/engine/paint"
+	xdraw "golang.org/x/image/draw"
 )
 
 // record draws a slide's layout into an office canvas: the slide as the
@@ -160,7 +161,7 @@ func encodePicture(n *image.NRGBA) ([]byte, string, error) {
 	if err := (&png.Encoder{CompressionLevel: png.DefaultCompression}).Encode(&pb, n); err != nil {
 		return nil, "", err
 	}
-	if !opaque(n) {
+	if !n.Opaque() {
 		return pb.Bytes(), "png", nil
 	}
 	var jb bytes.Buffer
@@ -173,52 +174,17 @@ func encodePicture(n *image.NRGBA) ([]byte, string, error) {
 	return pb.Bytes(), "png", nil
 }
 
-func opaque(n *image.NRGBA) bool {
-	b := n.Bounds()
-	for y := b.Min.Y; y < b.Max.Y; y++ {
-		row := n.Pix[n.PixOffset(b.Min.X, y):n.PixOffset(b.Max.X, y)]
-		for i := 3; i < len(row); i += 4 {
-			if row[i] != 0xff {
-				return false
-			}
-		}
-	}
-	return true
-}
-
-// downsample shrinks n to w x h by averaging the source pixels each new pixel
-// covers (a box filter, with the colours weighted by alpha). It never enlarges.
+// downsample shrinks n to w x h with golang.org/x/image/draw's Catmull-Rom
+// kernel, whose support grows with the reduction (so it averages the pixels a
+// new one covers, and does not skip them), alpha-aware. It never enlarges.
 func downsample(n *image.NRGBA, w, h int) *image.NRGBA {
 	b := n.Bounds()
-	if w >= b.Dx() && h >= b.Dy() {
+	w, h = min(w, b.Dx()), min(h, b.Dy())
+	if w == b.Dx() && h == b.Dy() {
 		return n
 	}
-	w, h = min(w, b.Dx()), min(h, b.Dy())
 	out := image.NewNRGBA(image.Rect(0, 0, w, h))
-	for y := 0; y < h; y++ {
-		y0, y1 := y*b.Dy()/h, max((y+1)*b.Dy()/h, y*b.Dy()/h+1)
-		for x := 0; x < w; x++ {
-			x0, x1 := x*b.Dx()/w, max((x+1)*b.Dx()/w, x*b.Dx()/w+1)
-			var r, g, bl, a, cnt uint64
-			for sy := y0; sy < y1; sy++ {
-				o := n.PixOffset(b.Min.X+x0, b.Min.Y+sy)
-				for sx := x0; sx < x1; sx++ {
-					pa := uint64(n.Pix[o+3])
-					r += uint64(n.Pix[o]) * pa
-					g += uint64(n.Pix[o+1]) * pa
-					bl += uint64(n.Pix[o+2]) * pa
-					a += pa
-					cnt++
-					o += 4
-				}
-			}
-			d := out.PixOffset(x, y)
-			if a > 0 {
-				out.Pix[d], out.Pix[d+1], out.Pix[d+2] = uint8((r+a/2)/a), uint8((g+a/2)/a), uint8((bl+a/2)/a)
-			}
-			out.Pix[d+3] = uint8((a + cnt/2) / cnt)
-		}
-	}
+	xdraw.CatmullRom.Scale(out, out.Bounds(), n, b, xdraw.Src, nil)
 	return out
 }
 
