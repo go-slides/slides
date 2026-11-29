@@ -26,6 +26,7 @@ import (
 
 	"github.com/go-slides/slides"
 	"github.com/go-slides/slides/deck"
+	"github.com/go-slides/slides/diag"
 	"github.com/go-slides/slides/editor"
 )
 
@@ -223,6 +224,8 @@ func (o *options) buildFlags(cmd *cobra.Command) {
 	f.StringVar(&o.image, "image", "", "write the first slide as an image: `png` or jpeg (also chosen by -o file.png)")
 	f.IntVar(&o.jpegQuality, "jpeg-quality", 85, "JPEG quality, 1 to 100")
 	f.Float64Var(&o.imageScale, "image-scale", 1, "device pixels per CSS pixel for images and PDF (2 = 2560×1440 for 16:9)")
+	f.BoolVar(&o.embedAssets, "embed-assets", false, "HTML output: embed the local images and CSS url() files the page names as data: URLs, so it is one file (needs --allow-local-files; only files under the deck's directory)")
+	f.IntVar(&o.embedLimit, "embed-limit", 64, "most `MiB` of files --embed-assets may embed, in total")
 	f.BoolVar(&o.allowLocalFiles, "allow-local-files", false, "let images and PDF load local files from under the deck's directory")
 	f.BoolVar(&o.notes, "notes", false, "write the speaker notes as a text file, slides separated by ---, as marp-cli does (also chosen by -o file.txt)")
 	f.BoolVar(&o.pdfFragments, "pdf-fragments", false, "write one PDF page for each step of a slide's fragmented list, as Beamer's overlays do (off: one page a slide, as marp-cli)")
@@ -375,6 +378,9 @@ func buildOne(e env, o *options, j job) error {
 		return writeNotes(e, o, src, path, cfg)
 	case "html":
 	default:
+		if o.embedAssets {
+			return diag.Errorf("embed.format", "--embed-assets is for the HTML output: a %s file carries its images already", f)
+		}
 		return exportDeck(e, o, src, path, cfg, f)
 	}
 	if o.hub != nil && path != "stdin.md" {
@@ -390,6 +396,11 @@ func buildOne(e env, o *options, j job) error {
 		return err
 	}
 	e.warn(b.Warnings)
+	if o.embedAssets {
+		if page, err = o.embed(e, page, path); err != nil {
+			return err
+		}
+	}
 	if o.output == "" && path != "stdin.md" {
 		o.output = o.base(path) + ".html"
 	}

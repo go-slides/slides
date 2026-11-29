@@ -44,6 +44,8 @@ type options struct {
 
 	imageScale      float64
 	allowLocalFiles bool
+	embedAssets     bool // --embed-assets: the HTML page carries its local images as data: URLs
+	embedLimit      int  // --embed-limit: MiB of files --embed-assets may embed
 
 	notes bool // --notes: the speaker notes as a text file
 
