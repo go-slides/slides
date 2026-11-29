@@ -19,6 +19,7 @@ import (
 	"github.com/go-slides/slides"
 	"github.com/go-slides/slides/deck"
 	"github.com/go-slides/slides/diag"
+	"github.com/go-slides/slides/internal/gitinfo"
 	"github.com/go-slides/slides/internal/hclx"
 	"github.com/go-slides/slides/theme"
 	"github.com/go-slides/slides/themepack"
@@ -109,6 +110,14 @@ func Load(deckPath string, o Options) (slides.Config, error) {
 		k, v, ok := strings.Cut(kv, "=")
 		if !ok {
 			return cfg, fmt.Errorf("--set %q: want key=value", kv)
+		}
+		gv, isGit, err := gitinfo.ParseOverride(k, v)
+		if err != nil {
+			return cfg, err
+		}
+		if isGit {
+			data[k] = gv
+			continue
 		}
 		data[k] = v
 	}

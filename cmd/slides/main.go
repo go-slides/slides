@@ -194,7 +194,7 @@ func (o *options) persistentFlags(cmd *cobra.Command) {
 	f.StringArrayVar(&o.themeSets, "theme-set", nil, "theme CSS file or directory (repeatable)")
 	f.StringArrayVar(&o.kindFiles, "kinds", nil, "YAML or HCL (*.hcl) file of kinds (repeatable)")
 	f.StringArrayVar(&o.dataFiles, "data", nil, "YAML, JSON or HCL (*.hcl) file of template data (repeatable)")
-	f.StringArrayVar(&o.sets, "set", nil, "template data `key=value` (repeatable)")
+	f.StringArrayVar(&o.sets, "set", nil, "template data `key=value` (repeatable); git.describe|tag|commit|dirty override the git function")
 	f.BoolVar(&o.noTemplate, "no-template", false, "do not expand Go templates")
 	f.BoolVar(&o.strictYAML, "strict-yaml", false, "parse directives as strict YAML, as plain Marpit does")
 	f.BoolVar(&o.noEmoji, "no-emoji", false, "leave :shortcodes: and Unicode emoji as text instead of drawing them as Twemoji images")

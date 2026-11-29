@@ -23,6 +23,9 @@ func gitFunc(opts Options, lim *limits) func(verb string, fallback ...string) (a
 	}
 	memo := map[key]res{}
 	return func(verb string, fallback ...string) (any, error) {
+		if v, ok := gitinfo.Override(opts.Data, verb); ok {
+			return v, nil // --set git.<verb>=…: the repository is not read
+		}
 		dir := opts.BaseDir
 		if opts.FS != nil {
 			dir = ""

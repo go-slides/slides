@@ -170,6 +170,12 @@ func Functions(e Env) map[string]function.Function {
 				return cty.String, nil
 			},
 			Impl: func(args []cty.Value, _ cty.Type) (cty.Value, error) {
+				if v, ok := gitinfo.Override(e.Data, args[0].AsString()); ok {
+					if b, isBool := v.(bool); isBool {
+						return cty.BoolVal(b), nil
+					}
+					return cty.StringVal(v.(string)), nil
+				}
 				dir := e.BaseDir
 				if e.FS != nil {
 					dir = ""

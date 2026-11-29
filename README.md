@@ -113,6 +113,17 @@ second argument is the explicit fallback, `{{ git "describe" "unversioned" }}`
 past a bound is `git.unreadable` or `git.limit`; a WebAssembly build (the
 browser) answers `git.unavailable`.
 
+**Overriding it.** `--set git.describe=v2.0.0`, `--set git.tag=v2.0.0`,
+`--set git.commit=abcdef0` and `--set git.dirty=false` make the matching
+`git "<verb>"` answer that value **without reading the repository**, in the
+templates and in the HCL front matter: for a build from a tarball, or in a CI
+job whose checkout is not the version to print. Each verb is overridden on its
+own, the others are still read (or fail with `git.norepo`). The values are
+checked: `describe` and `tag` are 1 to 256 bytes with no control character,
+`commit` is 4 to 64 hexadecimal digits, `dirty` is `true` or `false`; another
+`git.` key, or a bad value, is `git.override`. A deck that wrote
+`{{ or (index . "version") (git "describe") }}` keeps working, and can drop it.
+
 The deck is untrusted, and so is the repository around it: **the git binary is
 never run**, since a `.git/config` can make `git status` execute a program
 (`core.fsmonitor`). The repository is read in Go: references, packed refs,
@@ -430,7 +441,7 @@ input is read only for `-`, not whenever it is a pipe.
 | `--title`, `--description`, `--author`, `--keywords`, `--url`, `--og-image` | build | the page's metadata, over the deck's `title`, `description`, `author`, `keywords`, `url` and `image` directives, as in marp-cli. A deck with no title takes its first top-level heading's text; `--keywords` is comma-separated; an invalid `--url` is ignored with a warning |
 | `--theme-set path` | all | a theme CSS file, a theme package (`*.gsta.xz`) or a directory of them (repeatable) |
 | `--kinds file` | all | a YAML or HCL (`*.hcl`) file of kinds (repeatable) |
-| `--data file`, `--set k=v` | all | template data: YAML, JSON or HCL (`*.hcl`) files (repeatable) |
+| `--data file`, `--set k=v` | all | template data: YAML, JSON or HCL (`*.hcl`) files (repeatable); `--set git.describe\|tag\|commit\|dirty=v` overrides the `git` function |
 | `--no-template`, `--strict-yaml` | all | plain Marpit behaviour |
 | `--config file`, `--no-config` | all | `slides.hcl`, else `slides.yaml`, is read from the deck's directory by default |
 
