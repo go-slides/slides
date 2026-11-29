@@ -13,7 +13,7 @@ require (
 	github.com/go-gfx/oksvg v0.4.0
 	github.com/go-icons/twemoji v0.1.0
 	github.com/go-odf/odf v0.11.0
-	github.com/go-ooxml/ooxml v0.8.0
+	github.com/go-ooxml/ooxml v0.9.0
 	github.com/go-ooxml/opc v0.2.1
 	github.com/go-opentype/fonts v0.14.0
 	github.com/go-opentype/opentype v0.25.0
