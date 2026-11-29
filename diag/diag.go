@@ -102,6 +102,12 @@ var Codes = map[string]string{
 	"video.limit":       "The video is larger, more deeply nested, or of a bigger picture than go-slides reads, or its poster costs more decoding than allowed.",
 	"video.codec":       "The video's codec is not one a poster can be decoded for (H.264 only); the video is kept and a neutral picture stands in.",
 	"video.path":        "A video must be a file in the deck's folder or an http(s) URL: not an absolute path, one that leaves the folder, or another scheme.",
+	"git.verb":          "The git function takes one of describe, tag, commit, dirty, and at most one fallback string.",
+	"git.norepo":        "The deck is not inside a git repository (or has no file on disk), so the git function has nothing to read.",
+	"git.notag":         "The repository has no tag to name for HEAD.",
+	"git.unavailable":   "The git function cannot read a repository in this build (WebAssembly).",
+	"git.limit":         "The repository is larger than the git function reads, or reading it took longer than allowed.",
+	"git.unreadable":    "The repository is damaged or holds something unsafe (a path outside the worktree, a corrupt index).",
 	"cast.path":         "A recording must be a file in the deck's folder: not a URL, an absolute path or one that leaves it.",
 }
 

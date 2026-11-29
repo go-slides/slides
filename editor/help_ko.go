@@ -44,6 +44,7 @@ func init() {
 		"func.now":       "현재 시각(`time.Time`)으로, `date`와 함께 씁니다.",
 		"func.date":      "Go 레이아웃으로 시각을 포맷합니다: `{{ date \"2006-01-02\" now }}`.",
 		"func.env":       "환경 변수입니다. 환경 변수 없이 실행되는 편집기 미리보기에서는 비어 있습니다.",
+		"func.git":       "덱 저장소의 git 버전입니다. describe(v1.0.0, v1.0.0-3-gabc1234, 변경이 있으면 -dirty 추가), tag, commit, dirty. 저장소 밖이거나 태그가 없으면 대체 문자열을 주지 않는 한 오류입니다. 브라우저에서는 사용할 수 없습니다.",
 		"func.upper":     "S를 대문자로 바꿉니다.",
 		"func.lower":     "S를 소문자로 바꿉니다.",
 		"func.title":     "S의 각 단어를 대문자로 시작하게 바꿉니다.",

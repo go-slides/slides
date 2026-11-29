@@ -44,6 +44,7 @@ func init() {
 		"func.now":       "当前时间（`time.Time`），供 `date` 使用。",
 		"func.date":      "按 Go 布局格式化时间：`{{ date \"2006-01-02\" now }}`。",
 		"func.env":       "环境变量。在编辑器预览中为空，因为预览不带环境变量运行。",
+		"func.git":       "演示文稿所在 git 仓库的版本：describe（v1.0.0、v1.0.0-3-gabc1234，有改动时加 -dirty）、tag、commit、dirty。在仓库之外或没有标签时报错，除非给出备用字符串。浏览器中不可用。",
 		"func.upper":     "S 的大写形式。",
 		"func.lower":     "S 的小写形式。",
 		"func.title":     "S 中每个单词首字母大写的形式。",

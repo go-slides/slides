@@ -44,6 +44,7 @@ func init() {
 		"func.now":       "Die aktuelle Zeit (ein time.Time), für `date`.",
 		"func.date":      "Formatiert eine Zeit mit einem Go-Layout: `{{ date \"2006-01-02\" now }}`.",
 		"func.env":       "Eine Umgebungsvariable. In der Editor-Vorschau leer, da sie ohne Umgebung läuft.",
+		"func.git":       "Die Git-Version des Repositorys der Präsentation: describe (v1.0.0, v1.0.0-3-gabc1234, mit -dirty bei Änderungen), tag, commit, dirty. Fehler außerhalb eines Repositorys oder ohne Tag, außer mit Ersatztext. Im Browser nicht verfügbar.",
 		"func.upper":     "S in Großbuchstaben.",
 		"func.lower":     "S in Kleinbuchstaben.",
 		"func.title":     "S, wobei jedes Wort mit einem Großbuchstaben beginnt.",
