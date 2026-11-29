@@ -108,9 +108,64 @@ func TestEmbedNotARegularFile(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(root, "dir.png"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	out, warns, err := Embed(`<img src="dir.png">`, Options{Root: root})
-	if err != nil || out != `<img src="dir.png">` || len(warns) != 1 {
-		t.Errorf("a directory: %q %v %v", out, warns, err)
+	_, _, err := Embed(`<img src="dir.png">`, Options{Root: root})
+	if diag.CodeOf(err) != "embed.blocked" || !strings.Contains(err.Error(), "regular") {
+		t.Errorf("a directory: %v", err)
+	}
+}
+
+// what is not a local file is left as written, and says nothing
+func TestEmbedLeavesTheRest(t *testing.T) {
+	root := t.TempDir()
+	page := `<img src=""><img src=" "><img src="#x"><img src="//cdn.example/x.png"><img src="%zz">` +
+		`<p style="a:url(#m);b:url()"><img src="mailto:a@b"><img src="blob:x">`
+	out, warns, err := Embed(page, Options{Root: root})
+	if err != nil || out != page || len(warns) != 0 {
+		t.Errorf("%q %v %v", out, warns, err)
+	}
+}
+
+// the first error is the one reported, whatever follows it
+func TestEmbedFirstErrorWins(t *testing.T) {
+	parent := t.TempDir()
+	root := filepath.Join(parent, "deck")
+	write(t, root, "big.png", strings.Repeat("b", 100))
+	write(t, parent, "x.png", "x")
+	_, _, err := Embed(`<img src="../x.png"><img src="big.png">`, Options{Root: root, Limit: 10})
+	if diag.CodeOf(err) != "embed.blocked" {
+		t.Errorf("%v", err)
+	}
+}
+
+func TestEmbedBadRootAndUnreadable(t *testing.T) {
+	if _, _, err := Embed("x", Options{Root: filepath.Join(t.TempDir(), "nope")}); diag.CodeOf(err) != "embed.root" {
+		t.Errorf("a root that does not exist: %v", err)
+	}
+	root := t.TempDir()
+	write(t, root, "locked.png", "L")
+	if err := os.Chmod(filepath.Join(root, "locked.png"), 0); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := os.Open(filepath.Join(root, "locked.png")); err == nil {
+		f.Close() // running as root: nothing is unreadable
+		return
+	}
+	if _, _, err := Embed(`<img src="locked.png">`, Options{Root: root}); err == nil {
+		t.Error("an unreadable file is not an error")
+	}
+}
+
+func TestMediaType(t *testing.T) {
+	for name, want := range map[string]string{
+		"a.PNG": "image/png", "a.svg": "image/svg+xml", "a.woff2": "font/woff2",
+		"a.css": "text/css; charset=utf-8", "a.zzz": "text/plain; charset=utf-8",
+	} {
+		if got := mediaType(name, []byte("hello")); got != want {
+			t.Errorf("%s: %q, want %q", name, got, want)
+		}
+	}
+	if got := mediaType("a.zzz", []byte{0, 1, 2, 3}); got != "application/octet-stream" {
+		t.Errorf("sniffed: %q", got)
 	}
 }
 

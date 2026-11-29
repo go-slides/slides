@@ -41,6 +41,7 @@ func TestEmbedAssets(t *testing.T) {
 		{"build", deck, "-o", "-", "--embed-assets"},
 		{"build", deck, "-o", "-", "--embed-assets", "--allow-local-files", "--pdf"},
 		{"build", deck, "-o", "-", "--embed-assets", "--allow-local-files", "--embed-limit", "0"},
+		{"build", deck, "-o", "-", "--embed-assets", "--allow-local-files", "--embed-limit", "2000000"},
 	} {
 		if _, _, err := run(t, args...); err == nil {
 			t.Errorf("%v accepted", args)

@@ -59,6 +59,9 @@ func Embed(page string, o Options) (string, []string, error) {
 		return "", nil, diag.Errorf("embed.root", "--embed-assets: no directory to read the files from")
 	}
 	root, err := filepath.EvalSymlinks(o.Root)
+	if err == nil {
+		root, err = filepath.Abs(root)
+	}
 	if err != nil {
 		return "", nil, diag.Errorf("embed.root", "--embed-assets: %v", err)
 	}
@@ -68,22 +71,16 @@ func Embed(page string, o Options) (string, []string, error) {
 	}
 	e := &embedder{root: root, limit: limit}
 	page = attrRE.ReplaceAllStringFunc(page, func(m string) string {
-		if e.err != nil {
-			return m
-		}
 		sm := attrRE.FindStringSubmatch(m)
 		val, quote := sm[3], `"`
 		if strings.HasPrefix(sm[2], "'") {
 			val, quote = sm[4], "'"
 		}
-		return sm[1] + quote + e.rewrite(val, true) + quote
+		return sm[1] + quote + e.rewrite(val) + quote
 	})
 	page = urlRE.ReplaceAllStringFunc(page, func(m string) string {
-		if e.err != nil {
-			return m
-		}
 		sm := urlRE.FindStringSubmatch(m)
-		return "url(" + sm[1] + e.rewrite(sm[2], false) + sm[3] + ")"
+		return "url(" + sm[1] + e.rewrite(sm[2]) + sm[3] + ")"
 	})
 	if e.err != nil {
 		return "", nil, e.err
@@ -108,16 +105,12 @@ type embedder struct {
 	err     error
 }
 
-// rewrite returns the reference ref (as written in the page: escaped when
-// escaped is set) as a data: URL, or ref itself when it is not a local file.
-func (e *embedder) rewrite(ref string, escaped bool) string {
-	raw := strings.TrimSpace(ref)
-	if escaped {
-		raw = html.UnescapeString(raw)
-	} else {
-		raw = strings.TrimSpace(html.UnescapeString(raw))
-	}
-	if raw == "" || strings.HasPrefix(raw, "#") || strings.HasPrefix(raw, "//") {
+// rewrite returns the reference ref, as written in the page (HTML-escaped), as
+// a data: URL, or ref itself when it is not a local file. After the first
+// error it reads nothing more: the first is the one reported.
+func (e *embedder) rewrite(ref string) string {
+	raw := strings.TrimSpace(html.UnescapeString(ref))
+	if e.err != nil || raw == "" || strings.HasPrefix(raw, "#") || strings.HasPrefix(raw, "//") {
 		return ref
 	}
 	u, err := url.Parse(raw)
@@ -128,9 +121,6 @@ func (e *embedder) rewrite(ref string, escaped bool) string {
 	case "":
 	case "file":
 	default: // http, https, data, blob, javascript, ...: not a local file
-		return ref
-	}
-	if strings.Contains(raw, "{{") || strings.HasPrefix(raw, "var(") {
 		return ref
 	}
 	path := u.Path
@@ -167,25 +157,17 @@ func (e *embedder) read(path string) ([]byte, error) {
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return nil, diag.Errorf("embed.blocked", "--embed-assets: %s is outside the deck's directory", path)
 	}
-	st, err := os.Stat(real)
-	if err != nil {
-		return nil, err
-	}
-	if st.IsDir() {
-		return nil, os.ErrNotExist
-	}
-	if !st.Mode().IsRegular() {
+	// before the open, which a FIFO in the deck's directory would block
+	if st, err := os.Stat(real); err != nil || !st.Mode().IsRegular() {
 		return nil, diag.Errorf("embed.blocked", "--embed-assets: %s is not a regular file", path)
-	}
-	if st.Size() > e.limit-e.total {
-		return nil, diag.Errorf("embed.limit", "--embed-assets: %s would bring the embedded files over the %d-byte limit (--embed-limit)", path, e.limit)
 	}
 	f, err := os.Open(real)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	// read one byte more than was said, a file that grows is still bounded
+	// one byte more than the room left says the file is over it, however big
+	// it is or grows to be
 	data, err := io.ReadAll(io.LimitReader(f, e.limit-e.total+1))
 	if err != nil {
 		return nil, err
