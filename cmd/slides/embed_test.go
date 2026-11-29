@@ -36,6 +36,13 @@ func TestEmbedAssets(t *testing.T) {
 	if strings.Contains(out, `src="logo.png"`) || strings.Contains(out, "theme/images/bg.png") || !strings.Contains(out, "data:image/png;base64,") {
 		t.Errorf("the files are not embedded: %.800s", out)
 	}
+	// a picture outside the deck's directory is refused, not read
+	outside := filepath.Join(dir, "deck2")
+	must(os.MkdirAll(outside, 0o755))
+	must(os.WriteFile(filepath.Join(outside, "d.md"), []byte("![](../logo.png)\n"), 0o644))
+	if _, _, err := run(t, "build", filepath.Join(outside, "d.md"), "-o", "-", "--allow-local-files", "--embed-assets"); err == nil || !strings.Contains(err.Error(), "outside") {
+		t.Errorf("a picture outside the deck's directory: %v", err)
+	}
 	// refused: without --allow-local-files, another format, a bad limit
 	for _, args := range [][]string{
 		{"build", deck, "-o", "-", "--embed-assets"},
