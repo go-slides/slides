@@ -22,7 +22,7 @@ require (
 	github.com/go-richdoc/richdoc v0.10.0
 	github.com/go-rouge/rouge v0.9.0
 	github.com/go-tex/math v0.50.0
-	github.com/go-webengine/engine v0.49.0
+	github.com/go-webengine/engine v0.49.4
 	github.com/go-widgets/vt v0.1.0
 	github.com/hashicorp/hcl/v2 v2.25.0
 	github.com/spf13/cobra v1.10.2
@@ -47,7 +47,7 @@ require (
 	github.com/asticode/go-astikit v0.30.0 // indirect
 	github.com/asticode/go-astits v1.17.0 // indirect
 	github.com/breml/rootcerts v0.3.7 // indirect
-	github.com/dlclark/regexp2/v2 v2.11.0 // indirect
+	github.com/dlclark/regexp2/v2 v2.13.3 // indirect
 	github.com/dop251/goja v0.0.0-20261121162556-79d6ad37b976 // indirect
 	github.com/dsnet/compress v0.0.2-0.20230904184137-39efe44ab707 // indirect
 	github.com/ebitengine/purego v0.11.3 // indirect
