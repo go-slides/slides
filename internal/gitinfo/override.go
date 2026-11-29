@@ -79,10 +79,7 @@ func prefixed(verbs []string) string {
 // --set git.<verb>=…, and whether it holds one. Only a value ParseOverride made
 // is taken: a string for the text verbs, a bool for dirty.
 func Override(data map[string]any, verb string) (any, bool) {
-	v, ok := data[OverridePrefix+verb]
-	if !ok {
-		return nil, false
-	}
+	v := data[OverridePrefix+verb] // absent: nil, which no case below takes
 	switch v.(type) {
 	case string:
 		if verb != "dirty" {
