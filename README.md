@@ -100,7 +100,7 @@ error that names the file and line, rather than printing `<no value>`.
 
 #### Printing the deck's version
 
-`footer: "{{ git "describe" }}"` prints the tag and commit a deck was built
+`footer: '{{ git "describe" }}'` prints the tag and commit a deck was built
 from, so a PDF cannot claim a version it was not made from. The verbs are
 `describe` (as `git describe --tags`, plus `-dirty`), `tag` (the tag on HEAD),
 `commit` (the 7-character commit name) and `dirty` (`true` or `false`; usable as
