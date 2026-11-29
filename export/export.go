@@ -458,6 +458,22 @@ func (p *PDFWriter) Add(img image.Image) {
 	pg.DrawImage(img, pdfkit.Rect{Width: p.size.Width, Height: p.size.Height})
 }
 
+// AddJPEG adds the next slide's page, drawn from JPEG bytes the slide was
+// encoded to (see EachEncoded): embedded untouched, DCTDecode, so the page
+// costs the JPEG's size rather than a deflated bitmap's. It is lossy, which
+// is why --pdf-raster-format asks for it; Add keeps the lossless page.
+func (p *PDFWriter) AddJPEG(data []byte) error {
+	defer func() { p.slide++ }()
+	pg := p.next()
+	if p.root != nil {
+		fig := p.root.Add(pdfkit.StructFigure)
+		fig.Alt = fmt.Sprintf("Slide %d", p.n)
+		pg.BeginTag(fig)
+		defer pg.EndMarkedContent()
+	}
+	return pg.DrawJPEG(data, pdfkit.Rect{Width: p.size.Width, Height: p.size.Height})
+}
+
 // AddLayout adds the next slide's page, drawn from its layout as vectors:
 // text as text in the fonts the slide was laid out with (subset-embedded,
 // selectable and searchable), backgrounds, borders and gradients as paths

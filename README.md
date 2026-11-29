@@ -423,6 +423,7 @@ input is read only for `-`, not whenever it is a pipe.
 | `--bare` | build | stack the slides, without the presenting script |
 | `--pdf` | build | write a PDF, one page per slide, with an outline — text and shapes as vectors (also chosen by `-o file.pdf`) |
 | `--pdf-raster` | build | write the PDF with each page one image of the slide, as before the vector PDF |
+| `--pdf-raster-format png\|jpeg` | build | with `--pdf-raster`: how a page is stored. `png` (the default) is lossless pixels; `jpeg` embeds the slide as a JPEG (DCTDecode, `--jpeg-quality`, 85 by default), lossy but about 4 times smaller on photographic slides (a 6-slide 1280×720 deck: 4.0 MB, 0.99 MB at quality 85, 0.72 MB at 70) |
 | `--pdf-fragments` | build | write one PDF page for each step of a slide's fragmented list (`*` bullets), as Beamer's overlays do: the first page has none of the items, each next one an item more. **Off by default**, so the PDF is marp-cli's: a page a slide. Not with `--pdf-raster`. A tagged PDF repeats the slide's structure on each of its pages (`--pdf-tags=false` avoids it) |
 | `--pdf-tags=false` | build | write the PDF without its structure tags (after v0.9.0 a vector PDF is tagged, for screen readers, and declares PDF/UA-1); `--no-pdf-tags` too |
 | `--notes` | build | write the speaker notes as a text file, slides separated by `---` exactly as marp-cli does (also chosen by `-o file.txt`; the `notes` command prints them in another layout) |
