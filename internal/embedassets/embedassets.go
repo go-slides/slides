@@ -161,19 +161,19 @@ func (e *embedder) read(path string) ([]byte, error) {
 	if st, err := os.Stat(real); err != nil || !st.Mode().IsRegular() {
 		return nil, diag.Errorf("embed.blocked", "--embed-assets: %s is not a regular file", path)
 	}
+	var data []byte
 	f, err := os.Open(real)
+	if err == nil {
+		defer f.Close()
+		// one byte more than the room left says the file is over it, however
+		// big it is or grows to be
+		data, err = io.ReadAll(io.LimitReader(f, e.limit-e.total+1))
+	}
+	if err == nil && int64(len(data)) > e.limit-e.total {
+		err = diag.Errorf("embed.limit", "--embed-assets: %s would bring the embedded files over the %d-byte limit (--embed-limit)", path, e.limit)
+	}
 	if err != nil {
 		return nil, err
-	}
-	defer f.Close()
-	// one byte more than the room left says the file is over it, however big
-	// it is or grows to be
-	data, err := io.ReadAll(io.LimitReader(f, e.limit-e.total+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(data)) > e.limit-e.total {
-		return nil, diag.Errorf("embed.limit", "--embed-assets: %s would bring the embedded files over the %d-byte limit (--embed-limit)", path, e.limit)
 	}
 	e.total += int64(len(data))
 	return data, nil
