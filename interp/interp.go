@@ -96,6 +96,7 @@ func Funcs(opts Options) template.FuncMap {
 		"now":   now,
 		"date":  func(layout string, t time.Time) string { return t.Format(layout) },
 		"env":   os.Getenv,
+		"git":   gitFunc(opts, lim),
 		"upper": strings.ToUpper,
 		"lower": strings.ToLower,
 		"title": func(s string) string {

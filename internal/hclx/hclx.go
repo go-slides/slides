@@ -11,6 +11,7 @@ package hclx
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -32,6 +33,7 @@ import (
 	"github.com/zclconf/go-cty/cty/function"
 	"github.com/zclconf/go-cty/cty/function/stdlib"
 
+	"github.com/go-slides/slides/internal/gitinfo"
 	"github.com/go-slides/slides/interp"
 	"github.com/go-slides/slides/vfs"
 )
@@ -156,6 +158,36 @@ func Functions(e Env) map[string]function.Function {
 			Type:   function.StaticReturnType(cty.String),
 			Impl: func(args []cty.Value, _ cty.Type) (cty.Value, error) {
 				return cty.StringVal(os.Getenv(args[0].AsString())), nil
+			},
+		}),
+		"git": function.New(&function.Spec{
+			Params:   []function.Parameter{{Name: "verb", Type: cty.String}},
+			VarParam: &function.Parameter{Name: "fallback", Type: cty.String},
+			Type: func(args []cty.Value) (cty.Type, error) {
+				if len(args) > 0 && args[0].IsKnown() && !args[0].IsNull() && args[0].AsString() == "dirty" {
+					return cty.Bool, nil
+				}
+				return cty.String, nil
+			},
+			Impl: func(args []cty.Value, _ cty.Type) (cty.Value, error) {
+				dir := e.BaseDir
+				if e.FS != nil {
+					dir = ""
+				}
+				var fb []string
+				for _, a := range args[1:] {
+					fb = append(fb, a.AsString())
+				}
+				ctx, cancel := context.WithTimeout(context.Background(), interp.MaxDuration)
+				defer cancel()
+				v, err := gitinfo.Lookup(ctx, dir, args[0].AsString(), fb)
+				if err != nil {
+					return cty.NilVal, err
+				}
+				if b, ok := v.(bool); ok {
+					return cty.BoolVal(b), nil
+				}
+				return cty.StringVal(v.(string)), nil
 			},
 		}),
 		"file": function.New(&function.Spec{

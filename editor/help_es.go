@@ -44,6 +44,7 @@ func init() {
 		"func.now":       "La hora actual (un time.Time), para `date`.",
 		"func.date":      "Da formato a una hora con un formato de Go: `{{ date \"2006-01-02\" now }}`.",
 		"func.env":       "Una variable de entorno. Vacía en la vista previa del editor, que se ejecuta sin entorno.",
+		"func.git":       "La versión git del repositorio de la presentación: describe (v1.0.0, v1.0.0-3-gabc1234, más -dirty si hay cambios), tag, commit, dirty. Error fuera de un repositorio o sin etiqueta, salvo que se dé un texto alternativo. No disponible en el navegador.",
 		"func.upper":     "S en mayúsculas.",
 		"func.lower":     "S en minúsculas.",
 		"func.title":     "S con la inicial de cada palabra en mayúscula.",

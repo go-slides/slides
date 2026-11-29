@@ -94,8 +94,38 @@ error that names the file and line, rather than printing `<no value>`.
 | `{{ page }}`, `{{ total }}` | the page number and the last page number, as Marp counts them (`skip` and `hold` slides do not advance it) |
 | `{{ include "file.md" }}` | another file, expanded with the same data |
 | `now`, `date`, `env` | `{{ now \| date "2006-01-02" }}`, `{{ env "USER" }}` |
+| `{{ git "describe" }}` | the deck's own version, from the git repository that holds the deck file: `v1.0.0`, or `v1.0.0-3-ge8e4cec` after three more commits, with `-dirty` appended when the worktree differs from HEAD |
 | strings | `upper lower title trim replace split join contains hasPrefix hasSuffix repeat quote` |
 | values | `default seq add sub mul list dict merge` |
+
+#### Printing the deck's version
+
+`footer: '{{ git "describe" }}'` prints the tag and commit a deck was built
+from, so a PDF cannot claim a version it was not made from. The verbs are
+`describe` (as `git describe --tags`, plus `-dirty`), `tag` (the tag on HEAD),
+`commit` (the 7-character commit name) and `dirty` (`true` or `false`; usable as
+`{{ if git "dirty" }}`). It works in the HCL front matter too: `git("describe")`.
+It reads the repository of the deck **file**, not of the working directory
+(an included file asks about its own). Where there is no repository or no tag
+the build fails with `git.norepo` or `git.notag` naming the file and line; a
+second argument is the explicit fallback, `{{ git "describe" "unversioned" }}`
+(not for `dirty`). Any other verb is `git.verb`; a repository that is damaged or
+past a bound is `git.unreadable` or `git.limit`; a WebAssembly build (the
+browser) answers `git.unavailable`.
+
+The deck is untrusted, and so is the repository around it: **the git binary is
+never run**, since a `.git/config` can make `git status` execute a program
+(`core.fsmonitor`). The repository is read in Go: references, packed refs,
+annotated tags, `.git` files (worktrees) and the index. A worktree is dirty when
+the index differs from HEAD, a path is conflicted or added with `-N`, or a
+tracked file differs from the index: first by stat data (size, mtime, mode),
+then, when that does not settle it or the entry is racily clean, by hashing the
+file with no filter or hook applied (so a repository that converts line endings
+reads as dirty, never as clean when it is not). A tracked path reached through
+a symlink out of the worktree counts as changed. Untracked files do not count,
+as in `git describe --dirty`. Bounds: 200 000 paths, a 64 MiB index, 16 MiB per
+object, 200 000 commits walked, 100 000 tags, 256 MiB of files hashed, and the
+template's 10-second deadline.
 
 Front-matter values and kind definitions are templates too, so
 `footer: "{{ .title }} — {{ page }}"` numbers every slide.

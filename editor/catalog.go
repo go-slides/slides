@@ -136,6 +136,7 @@ var funcDocs = []Func{
 	{"now", "now", "The current time (a time.Time), for `date`."},
 	{"date", "date LAYOUT TIME", "Formats a time with a Go layout: `{{ date \"2006-01-02\" now }}`."},
 	{"env", "env NAME", "An environment variable. Empty in the editor preview, which runs without one."},
+	{"git", "git VERB [FALLBACK]", "The git version of the deck's repository: describe (v1.0.0, v1.0.0-3-gabc1234, plus -dirty), tag, commit, dirty. An error outside a repository or without a tag, unless a fallback string is given. Unavailable in the browser."},
 	{"upper", "upper S", "S in upper case."},
 	{"lower", "lower S", "S in lower case."},
 	{"title", "title S", "S with each word capitalized."},

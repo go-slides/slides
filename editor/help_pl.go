@@ -44,6 +44,7 @@ func init() {
 		"func.now":       "Bieżący czas (time.Time), do użycia z `date`.",
 		"func.date":      "Formatuje czas według układu Go: `{{ date \"2006-01-02\" now }}`.",
 		"func.env":       "Zmienna środowiskowa. W podglądzie edytora, uruchamianym bez zmiennych, jest pusta.",
+		"func.git":       "Wersja git repozytorium prezentacji: describe (v1.0.0, v1.0.0-3-gabc1234, z -dirty przy zmianach), tag, commit, dirty. Błąd poza repozytorium lub bez tagu, chyba że podano tekst zastępczy. Niedostępne w przeglądarce.",
 		"func.upper":     "S wielkimi literami.",
 		"func.lower":     "S małymi literami.",
 		"func.title":     "S z każdym słowem zaczynającym się wielką literą.",
