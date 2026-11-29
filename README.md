@@ -247,6 +247,18 @@ slides theme list                   the installed packages
 slides theme remove name
 ```
 
+**Where a `url()` in a plain theme CSS file points.** A theme given as a CSS file
+(`--theme-set theme/audition.css`, not a package) is inlined in the page's
+`<style>`, so a relative `url()` in it is resolved against the **deck's
+directory**, not the CSS file's: `url("theme/images/a.jpg")` in
+`theme/audition.css` is the file `theme/images/a.jpg` next to `deck.md`. This is
+what CSS Values and Units Level 4, 4.5.1 says of a style sheet embedded in a
+document ("the base URL associated with their container"), and what marp-cli
+does, since it inlines the theme too; it is not a bug, and it is not changed. A
+linked style sheet would resolve against its own URL. A package (above) is the
+other rule: relative to the CSS file in the package. `--embed-assets` (HTML)
+follows the same base.
+
 Installed packages are in `go-slides/themes` under `os.UserConfigDir()`
 (`~/Library/Application Support`, `$XDG_CONFIG_HOME` or `~/.config`, `%AppData%`).
 A deck's `theme: acme` (and `--theme acme`) finds an installed package, after the
@@ -426,6 +438,7 @@ input is read only for `-`, not whenever it is a pipe.
 | `--jpeg-quality n` | build | JPEG quality, 1 to 100 (default 85) |
 | `--image-scale n` | build | device pixels per CSS pixel for images and PDF (default 1) |
 | `--allow-local-files` | build | let images and PDF read local files, from under the deck's directory only |
+| `--embed-assets`, `--embed-limit MiB` | build (HTML) | make the page one file: every local file it names (`<img src>`, `poster`, CSS `url()` in the theme and in `style` attributes) becomes a `data:` URL ([RFC 2397](https://www.rfc-editor.org/rfc/rfc2397)). Needs `--allow-local-files`; a file outside the deck's directory (`../x`, an absolute path, a symlink out) is the error `embed.blocked`; the files together may weigh `--embed-limit` MiB (64), else `embed.limit`; `http(s):` and `data:` references are left; a missing file is a warning and stays as written. A deck's 3.9 MB of pictures gave a 2.8 MB page |
 | `--theme name\|file.css\|file.gsta.xz` | build | override the deck's theme: a theme name (built in or an installed package), a CSS file (whatever `@theme` it declares), or a [theme package](#theme-packages); a directory is refused, use `--theme-set` |
 | `--title`, `--description`, `--author`, `--keywords`, `--url`, `--og-image` | build | the page's metadata, over the deck's `title`, `description`, `author`, `keywords`, `url` and `image` directives, as in marp-cli. A deck with no title takes its first top-level heading's text; `--keywords` is comma-separated; an invalid `--url` is ignored with a warning |
 | `--theme-set path` | all | a theme CSS file, a theme package (`*.gsta.xz`) or a directory of them (repeatable) |
