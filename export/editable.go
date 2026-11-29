@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"image"
 	"image/draw"
+	"image/jpeg"
 	"image/png"
 	"math"
 	"strings"
@@ -71,6 +72,12 @@ func (p *pictures) addRaw(data []byte, typ string) int {
 	if i, ok := p.index[key]; ok {
 		return i
 	}
+	return p.store(key, data, typ)
+}
+
+// store keeps one encoded picture under key, of the given type, and returns
+// its 1-based number.
+func (p *pictures) store(key [32]byte, data []byte, typ string) int {
 	p.data = append(p.data, data)
 	for len(p.types) < len(p.data)-1 {
 		p.types = append(p.types, "png")
@@ -80,9 +87,19 @@ func (p *pictures) addRaw(data []byte, typ string) int {
 	return len(p.data)
 }
 
-// add returns the picture's 1-based number, encoding it as PNG the first
-// time its pixels are seen.
-func (p *pictures) add(img image.Image) (int, error) {
+// jpegQuality is the quality (1-100, image/jpeg.Options) an opaque picture is
+// encoded at: 85 is visually lossless for photographs and screenshots at a
+// fraction of the size of PNG.
+const jpegQuality = 85
+
+// add returns the picture's 1-based number. A picture drawn at w x h device
+// pixels (the whole picture, before any crop) is stored at no more than that:
+// the pixels a slide can show, never more than the picture has. An opaque
+// picture is stored as JPEG, or as PNG where that is smaller (flat colours,
+// line art); one with transparency as PNG at the default compression. It is
+// encoded the first time its pixels and size are seen. A w or h of 0 leaves
+// the picture at its own size.
+func (p *pictures) add(img image.Image, w, h float64) (int, error) {
 	if g, ok := img.(*gifPicture); ok {
 		return p.addRaw(g.data, "gif"), nil
 	}
@@ -90,27 +107,119 @@ func (p *pictures) add(img image.Image) (int, error) {
 		p.index = map[[32]byte]int{}
 	}
 	n := toNRGBA(img)
-	h := sha256.New()
-	var dim [8]byte
 	b := n.Bounds()
-	dim[0], dim[1], dim[2], dim[3] = byte(b.Dx()>>24), byte(b.Dx()>>16), byte(b.Dx()>>8), byte(b.Dx())
-	dim[4], dim[5], dim[6], dim[7] = byte(b.Dy()>>24), byte(b.Dy()>>16), byte(b.Dy()>>8), byte(b.Dy())
-	h.Write(dim[:])
+	tw, th := targetSize(b, w, h)
+	hs := sha256.New()
+	var dim [16]byte
+	for i, v := range [4]int{b.Dx(), b.Dy(), tw, th} {
+		dim[4*i], dim[4*i+1], dim[4*i+2], dim[4*i+3] = byte(v>>24), byte(v>>16), byte(v>>8), byte(v)
+	}
+	hs.Write(dim[:])
 	for y := b.Min.Y; y < b.Max.Y; y++ {
-		h.Write(n.Pix[n.PixOffset(b.Min.X, y):n.PixOffset(b.Max.X, y)])
+		hs.Write(n.Pix[n.PixOffset(b.Min.X, y):n.PixOffset(b.Max.X, y)])
 	}
 	var key [32]byte
-	copy(key[:], h.Sum(nil))
+	copy(key[:], hs.Sum(nil))
 	if i, ok := p.index[key]; ok {
 		return i, nil
 	}
-	var buf bytes.Buffer
-	if err := (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(&buf, n); err != nil {
+	n = downsample(n, tw, th)
+	data, typ, err := encodePicture(n)
+	if err != nil {
 		return 0, err
 	}
-	p.data = append(p.data, buf.Bytes())
-	p.index[key] = len(p.data)
-	return len(p.data), nil
+	return p.store(key, data, typ), nil
+}
+
+// drawnSize is the extent of a whole picture of which a fraction frac is shown
+// across extent: 0 (no limit) when nothing of it is.
+func drawnSize(extent, frac float64) float64 {
+	if frac <= 0 {
+		return 0
+	}
+	return extent / frac
+}
+
+// targetSize is the size a picture of bounds b is stored at for a drawn size
+// of w x h: that size rounded up, but never larger than the picture itself.
+func targetSize(b image.Rectangle, w, h float64) (int, int) {
+	tw, th := b.Dx(), b.Dy()
+	if w >= 1 && w < float64(tw) {
+		tw = int(math.Ceil(w))
+	}
+	if h >= 1 && h < float64(th) {
+		th = int(math.Ceil(h))
+	}
+	return tw, th
+}
+
+// encodePicture encodes an opaque picture as JPEG (or PNG when that is
+// smaller) and any other as PNG at the default compression.
+func encodePicture(n *image.NRGBA) ([]byte, string, error) {
+	var pb bytes.Buffer
+	if err := (&png.Encoder{CompressionLevel: png.DefaultCompression}).Encode(&pb, n); err != nil {
+		return nil, "", err
+	}
+	if !opaque(n) {
+		return pb.Bytes(), "png", nil
+	}
+	var jb bytes.Buffer
+	if err := jpeg.Encode(&jb, n, &jpeg.Options{Quality: jpegQuality}); err != nil {
+		return nil, "", err
+	}
+	if jb.Len() < pb.Len() {
+		return jb.Bytes(), "jpeg", nil
+	}
+	return pb.Bytes(), "png", nil
+}
+
+func opaque(n *image.NRGBA) bool {
+	b := n.Bounds()
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		row := n.Pix[n.PixOffset(b.Min.X, y):n.PixOffset(b.Max.X, y)]
+		for i := 3; i < len(row); i += 4 {
+			if row[i] != 0xff {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// downsample shrinks n to w x h by averaging the source pixels each new pixel
+// covers (a box filter, with the colours weighted by alpha). It never enlarges.
+func downsample(n *image.NRGBA, w, h int) *image.NRGBA {
+	b := n.Bounds()
+	if w >= b.Dx() && h >= b.Dy() {
+		return n
+	}
+	w, h = min(w, b.Dx()), min(h, b.Dy())
+	out := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		y0, y1 := y*b.Dy()/h, max((y+1)*b.Dy()/h, y*b.Dy()/h+1)
+		for x := 0; x < w; x++ {
+			x0, x1 := x*b.Dx()/w, max((x+1)*b.Dx()/w, x*b.Dx()/w+1)
+			var r, g, bl, a, cnt uint64
+			for sy := y0; sy < y1; sy++ {
+				o := n.PixOffset(b.Min.X+x0, b.Min.Y+sy)
+				for sx := x0; sx < x1; sx++ {
+					pa := uint64(n.Pix[o+3])
+					r += uint64(n.Pix[o]) * pa
+					g += uint64(n.Pix[o+1]) * pa
+					bl += uint64(n.Pix[o+2]) * pa
+					a += pa
+					cnt++
+					o += 4
+				}
+			}
+			d := out.PixOffset(x, y)
+			if a > 0 {
+				out.Pix[d], out.Pix[d+1], out.Pix[d+2] = uint8((r+a/2)/a), uint8((g+a/2)/a), uint8((bl+a/2)/a)
+			}
+			out.Pix[d+3] = uint8((a + cnt/2) / cnt)
+		}
+	}
+	return out
 }
 
 func toNRGBA(img image.Image) *image.NRGBA {
@@ -221,7 +330,10 @@ func pptxShapeList(shapes []officecanvas.Shape, k, pt float64, pics *pictures) (
 			}
 			sh.Group = members
 		case officecanvas.KindImage:
-			n, err := pics.add(s.Image)
+			// The box shows the picture less its crop: the whole picture is
+			// that much larger.
+			fw, fh := 1-s.Crop[0]-s.Crop[2], 1-s.Crop[1]-s.Crop[3]
+			n, err := pics.add(s.Image, drawnSize(s.Bounds.W, fw), drawnSize(s.Bounds.H, fh))
 			if err != nil {
 				return nil, nil, err
 			}
@@ -242,7 +354,7 @@ func pptxShapeList(shapes []officecanvas.Shape, k, pt float64, pics *pictures) (
 				if img == nil {
 					continue
 				}
-				n, err := pics.add(img)
+				n, err := pics.add(img, 0, 0)
 				if err != nil {
 					return nil, nil, err
 				}
@@ -337,7 +449,7 @@ func odpShapeList(shapes []officecanvas.Shape, px, pt float64, pics *pictures) (
 			}
 			sh.Group = members
 		case officecanvas.KindImage:
-			n, err := pics.add(crop(s.Image, s.Crop))
+			n, err := pics.add(crop(s.Image, s.Crop), s.Bounds.W, s.Bounds.H)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -347,7 +459,7 @@ func odpShapeList(shapes []officecanvas.Shape, px, pt float64, pics *pictures) (
 			if img == nil {
 				continue
 			}
-			n, err := pics.add(img)
+			n, err := pics.add(img, 0, 0)
 			if err != nil {
 				return nil, nil, err
 			}

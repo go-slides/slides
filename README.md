@@ -851,7 +851,10 @@ the slide was laid out with (embedded in the file, so the slide looks the
 same on a machine without Lato or Inter), with bold, italic, colours, letter
 spacing and links; backgrounds, borders and rounded boxes as shapes;
 gradients as gradient fills (as pictures in the ODP, whose gradients have two
-colours); pictures stored once however many slides show them. A formula, an
+colours); pictures stored once however many slides show them, shrunk to the
+size they are drawn at (never enlarged) and encoded as JPEG at quality 85 when
+opaque (PNG when that is smaller, or when they have transparency), so a
+3072x4096 photograph used as a background is under 1 MB in the file, not 38 MB. A formula, an
 emoji or an SVG image is a **group of vector shapes** (`p:grpSp`, `draw:g`),
 which you can move and resize as one, sharp at any zoom. Some things a slide
 cannot express, and those become a picture of that element, its text kept
