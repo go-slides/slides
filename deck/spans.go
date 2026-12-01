@@ -121,12 +121,6 @@ func nodeOffset(n ast.Node) int {
 		if p := c.Pos(); p >= 0 {
 			return p
 		}
-		if segs := blockSegments(c); len(segs) > 0 {
-			return segs[0].Start
-		}
-		if t, ok := c.(*ast.Text); ok && !t.Value.IsOwned() {
-			return t.Value.Index().Start
-		}
 	}
 	return -1
 }

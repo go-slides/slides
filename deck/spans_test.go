@@ -256,6 +256,42 @@ func TestLiteralTextSurvivesAnActiveTemplate(t *testing.T) {
 	}
 }
 
+func TestSpanMapTemplateErrorIsAnError(t *testing.T) {
+	if _, err := Parse([]byte("# {{ .missing }}\n"), Options{SpanMap: true}); err == nil {
+		t.Fatal("want the template's error")
+	}
+}
+
+func TestNormOffsets(t *testing.T) {
+	if s, off := normOffsets("a\nb"); s != "a\nb" || off != nil {
+		t.Fatalf("clean input: %q %v", s, off)
+	}
+	s, off := normOffsets("a\r\nb\rc\x00")
+	if s != "a\nb\nc�" {
+		t.Fatalf("normalised %q", s)
+	}
+	want := []int{0, 1, 3, 4, 5, 6, 6, 6, 7}
+	if len(off) != len(want) {
+		t.Fatalf("offsets %v want %v", off, want)
+	}
+	for i := range want {
+		if off[i] != want[i] {
+			t.Fatalf("offsets %v want %v", off, want)
+		}
+	}
+}
+
+// Code inside a template-expanded deck has no mark of its own on its lines:
+// it is locked, while the literal block after it is not.
+func TestFencedCodeInTemplatedDeckIsLocked(t *testing.T) {
+	src := "{{ 1 }}\n\n```\nx\ny\n```\n\nafter\n"
+	got := spanTexts(src, spanDeck(t, src, Options{}).Elements())
+	want := []string{"LOCK:templated", "LOCK:templated", "after"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("got %q want %q", got, want)
+	}
+}
+
 func BenchmarkElements(b *testing.B) {
 	var sb strings.Builder
 	for i := 0; i < 100; i++ {
