@@ -24,6 +24,11 @@ type TextEdit struct {
 	Start int    `json:"start"`
 	End   int    `json:"end"`
 	Text  string `json:"text"`
+	// StartUTF16 and EndUTF16 are Start and End in UTF-16 code units of the
+	// source, for JavaScript hosts. Plan in the editor package fills them; Apply
+	// and Inverse ignore them, and Inverse does not fill them.
+	StartUTF16 int `json:"startUtf16"`
+	EndUTF16   int `json:"endUtf16"`
 }
 
 // Errors returned by Plan and Apply.

@@ -1,7 +1,6 @@
 package edit
 
 import (
-	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -145,12 +144,12 @@ func (r Resize) plan(src string, d *deck.Deck) ([]TextEdit, error) {
 		if err != nil {
 			return nil, err
 		}
-		if ax.dim.Unit == Pct && !img.Background {
-			return nil, ErrUnsupported
-		}
 		want[ax.key] = read
 		if ax.have == read {
 			continue // no-op for this axis: nothing is written
+		}
+		if ax.dim.Unit == Pct && !img.Background {
+			return nil, ErrUnsupported
 		}
 		// The last keyword of the axis is the one that counts.
 		var tok *word
@@ -191,7 +190,7 @@ func (r Resize) plan(src string, d *deck.Deck) ([]TextEdit, error) {
 	// image, or any other construct, parses when a size word is edited, so
 	// the two verification parses are for the other texts only.
 	if !plainLabel(src, a0, a1, ws) {
-		if err := verify(src, el, img, edits, want); err != nil {
+		if err := verify(src, d.VerifyOptions(), el, img, edits, want); err != nil {
 			return nil, err
 		}
 	}
@@ -200,12 +199,24 @@ func (r Resize) plan(src string, d *deck.Deck) ([]TextEdit, error) {
 
 // plainLabel reports whether the label src[a0:a1] holds nothing but size
 // keywords and words of letters, digits, '.', '%' and '-', and its image is
-// an inline one (the ']' is followed by '('). Such a label has no character
-// that opens or closes a construct, so an edit of a size word reads back as
-// asked by construction. FuzzGestureDoesWhatItSays asserts it on arbitrary
-// text, with this shortcut in place.
+// an inline one whose destination is certain to parse: ']' then '(', a
+// non-empty run of characters that are not spaces, parentheses, '<', '>' or
+// backslashes, then ')'. A "](" alone proves nothing: an inline form that
+// fails to parse falls back to a shortcut reference, and the image is another
+// one. Such a label has no character that opens or closes a construct, so an
+// edit of a size word reads back as asked by construction.
+// TestPlanRefusesInlineFormThatFallsBack holds the fallback cases, and
+// FuzzGestureDoesWhatItSays asserts the whole on arbitrary text with
+// reference definitions added (mask bit 4), with this shortcut in place.
 func plainLabel(src string, a0, a1 int, ws []word) bool {
 	if a1+1 >= len(src) || src[a1+1] != '(' {
+		return false
+	}
+	j := a1 + 2
+	for j < len(src) && src[j] > ' ' && src[j] < 0x7f && !strings.ContainsRune("()<>\\", rune(src[j])) {
+		j++
+	}
+	if j == a1+2 || j >= len(src) || src[j] != ')' {
 		return false
 	}
 	for i := a0; i < a1; i++ {
@@ -231,7 +242,7 @@ func plainLabel(src string, a0, a1 int, ws []word) bool {
 // verify parses the element's own text before and after the edit, alone, and
 // checks that the image reads as asked and nothing else about the images
 // changed. It refuses (ErrUnsafe) what would not read back.
-func verify(src string, el deck.Element, img *deck.Image, edits []TextEdit, want map[byte]string) error {
+func verify(src string, po deck.Options, el deck.Element, img *deck.Image, edits []TextEdit, want map[byte]string) error {
 	base := el.Span[0]
 	before := src[base:el.Span[1]]
 	shifted := make([]TextEdit, len(edits))
@@ -242,14 +253,10 @@ func verify(src string, el deck.Element, img *deck.Image, edits []TextEdit, want
 	if err != nil {
 		return err
 	}
-	o, err := images(before)
-	if err != nil {
-		return fmt.Errorf("%w: the element does not parse: %v", ErrUnsafe, err)
-	}
-	n, err := images(after)
-	if err != nil {
-		return fmt.Errorf("%w: the edited element does not parse: %v", ErrUnsafe, err)
-	}
+	// A text that does not parse has no images, and compare refuses it with a
+	// fixed error: what the parser said may quote the text, and is dropped.
+	o, _ := images(before, po)
+	n, _ := images(after, po)
 	return compare(o, n, img.Alt[0]-base, img.Width, img.Height, want)
 }
 
@@ -291,8 +298,8 @@ func compare(o, n []deck.Image, alt int, w, h string, want map[byte]string) erro
 	return nil
 }
 
-func images(text string) ([]deck.Image, error) {
-	d, err := deck.Parse([]byte(text), deck.Options{SpanMap: true})
+func images(text string, po deck.Options) ([]deck.Image, error) {
+	d, err := deck.Parse([]byte(text), po)
 	if err != nil {
 		return nil, err
 	}

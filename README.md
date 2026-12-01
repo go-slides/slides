@@ -1161,16 +1161,23 @@ a stable id such as `s1.b0`, its byte span in the source and whether it is
 locked, that is templated) and `Images` (each inline image of an unlocked
 element, id `s1.b0.i0`, the span of its alternative text, the `w:`/`h:` size
 the renderer reads, and `Background` for a `bg` image). Both are lists, never
-`null`.
+`null`. An element's `Kind` is one of `heading`, `paragraph`, `list`, `code`,
+`quote`, `html`, `table`, `math`, `other`. Offsets are bytes in the Go API; for
+a JavaScript host the JSON also carries the same offsets in UTF-16 code units
+(`spanUtf16` of an element, `altUtf16` of an image, `startUtf16` and `endUtf16`
+of an edit). `Result.Digest` identifies the text the ids were read from.
 
-`editor.Plan(req, editor.Gesture{Op: "resize", ID: "s1.b0.i0", Width: &editor.Size{Value: 320}})`
+`editor.Plan(req, editor.Gesture{Op: "resize", ID: "s1.b0.i0", Digest: r.Digest, Width: &editor.Size{Value: 320}})`
 returns `PlanResult{Edits, Error, Code, Diagnostics}`: the `TextEdit`s that
 write the size into the image's `w:`/`h:` words, touching nothing else. A host
 applies them with `edit.Apply` (one gesture, one undo step; `edit.Inverse`
 gives the way back), and renders again. Nothing is written that the renderer
 would ignore: a percentage is accepted for a background image only, an inline
 image gets code `unsupported`, as in Marpit. Other codes: `bad-request`,
-`no-target`, `bad-size`, `locked`, `unsafe`, `parse`. A plan for a label of
+`no-target`, `bad-size`, `locked`, `unsafe`, `stale` (the gesture's `Digest` is
+not that of the request's source: render again), `parse`. The messages are
+fixed texts, never what a parser or a template said. The check of a plan parses
+the element with templates off and no file access. A plan for a label of
 plain words allocates 9 times, against 2149 before v0.32.0.
 
 ## License

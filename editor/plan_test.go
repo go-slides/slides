@@ -3,9 +3,12 @@ package editor
 import (
 	"encoding/json"
 	"math"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf16"
 
 	"github.com/go-slides/slides/edit"
 )
@@ -50,15 +53,87 @@ func TestRenderExposesElements(t *testing.T) {
 		t.Fatalf("%s %v", b, err)
 	}
 	b, _ = json.Marshal(r.Images[0])
-	if string(b) != `{"id":"s0.b1.i0","element":"s0.b1","alt":[`+itoa(r.Images[0].Alt[0])+`,`+itoa(r.Images[0].Alt[1])+`],"width":"100px"}` {
+	if string(b) != `{"id":"s0.b1.i0","element":"s0.b1","alt":[`+itoa(r.Images[0].Alt[0])+`,`+itoa(r.Images[0].Alt[1])+`],"altUtf16":[`+itoa(r.Images[0].AltUTF16[0])+`,`+itoa(r.Images[0].AltUTF16[1])+`],"width":"100px"}` {
 		t.Fatalf("image json %s", b)
+	}
+}
+
+// planOf plans g against src as a host does: with the digest of the render the
+// id was read from.
+func planOf(src string, g Gesture) PlanResult {
+	g.Digest = Digest(src)
+	return Plan(req(src, nil), g)
+}
+
+func TestPlanRefusesAStaleGesture(t *testing.T) {
+	g := Gesture{Op: "resize", ID: "s0.b1.i0", Width: &Size{Value: 320}, Digest: Render(req(planDeck, nil)).Digest}
+	if p := Plan(req(planDeck, nil), g); p.Error != "" || len(p.Edits) == 0 {
+		t.Fatalf("fresh: %+v", p)
+	}
+	// the ids are those of another text: one more image first, same id
+	other := strings.Replace(planDeck, "# One", "# One\n\n![](z.png)", 1)
+	p := Plan(req(other, nil), g)
+	if p.Code != "stale" || len(p.Edits) != 0 || p.Edits == nil {
+		t.Fatalf("stale: %+v", p)
+	}
+	g.Digest = ""
+	if p := Plan(req(planDeck, nil), g); p.Code != "stale" {
+		t.Fatalf("no digest: %+v", p)
+	}
+}
+
+// A template in a label of a deck that has them off is text: the check of a
+// plan must not run it, and nothing it would read may come back. Fake secrets.
+func TestPlanLeaksNothingATemplateReads(t *testing.T) {
+	pointer := filepath.Join(t.TempDir(), "pointer.txt")
+	if err := os.WriteFile(pointer, []byte("FAKESECRET-no-such-file"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GS_FAKE_SECRET", "FAKEENV-no-such-file")
+	for _, label := range []string{
+		`{{ include (include "` + pointer + `") }} *y*`,
+		`{{ include (env "GS_FAKE_SECRET") }} *y*`,
+	} {
+		src := "---\nslides: true\ntemplate: false\n---\n\n![" + label + "](a.png)\n"
+		for _, w := range []float64{10, 20} {
+			p := planOf(src, Gesture{Op: "resize", ID: "s0.b0.i0", Width: &Size{Value: w}})
+			b, _ := json.Marshal(p)
+			if strings.Contains(string(b), "FAKE") || strings.Contains(string(b), "no-such-file") {
+				t.Errorf("the plan carries what a template read: %s", b)
+			}
+		}
+	}
+}
+
+// The messages of a refusal are fixed, and the edits carry UTF-16 offsets.
+func TestPlanFixedMessagesAndUTF16(t *testing.T) {
+	src := "---\nslides: true\n---\n\n# café \U0001F600\n\n![pic](a.png)\n"
+	p := planOf(src, Gesture{Op: "resize", ID: "s0.b1.i0", Width: &Size{Value: 7}})
+	if p.Error != "" || len(p.Edits) != 1 {
+		t.Fatalf("%+v", p)
+	}
+	e := p.Edits[0]
+	if want := len(utf16.Encode([]rune(src[:e.Start]))); e.StartUTF16 != want || e.StartUTF16 >= e.Start {
+		t.Errorf("start %d utf16 %d want %d", e.Start, e.StartUTF16, want)
+	}
+	if want := len(utf16.Encode([]rune(src[:e.End]))); e.EndUTF16 != want {
+		t.Errorf("end %d utf16 %d want %d", e.End, e.EndUTF16, want)
+	}
+	for _, g := range []Gesture{
+		{Op: "spin", ID: "x"},
+		{Op: "resize", ID: "x", Width: &Size{Value: 1, Unit: "SECRET-unit"}},
+	} {
+		p := planOf(src, g)
+		if p.Code != "bad-request" || strings.Contains(p.Error, "spin") || strings.Contains(p.Error, "SECRET") {
+			t.Errorf("%+v", p)
+		}
 	}
 }
 
 func itoa(n int) string { b, _ := json.Marshal(n); return string(b) }
 
 func TestPlanResizeEndToEnd(t *testing.T) {
-	p := Plan(req(planDeck, nil), Gesture{Op: "resize", ID: "s0.b1.i0", Width: &Size{Value: 320}, Height: &Size{Value: 200, Unit: "px"}})
+	p := planOf(planDeck, Gesture{Op: "resize", ID: "s0.b1.i0", Width: &Size{Value: 320}, Height: &Size{Value: 200, Unit: "px"}})
 	if p.Error != "" || len(p.Edits) == 0 {
 		t.Fatalf("%+v", p)
 	}
@@ -77,19 +152,19 @@ func TestPlanResizeEndToEnd(t *testing.T) {
 		t.Fatalf("inverse: %v", err)
 	}
 	// the same gesture again plans nothing
-	if again := Plan(req(out, nil), Gesture{Op: "resize", ID: "s0.b1.i0", Width: &Size{Value: 320}}); again.Error != "" || len(again.Edits) != 0 {
+	if again := planOf(out, Gesture{Op: "resize", ID: "s0.b1.i0", Width: &Size{Value: 320}}); again.Error != "" || len(again.Edits) != 0 {
 		t.Fatalf("no-op: %+v", again)
 	}
 }
 
 func TestPlanPercent(t *testing.T) {
 	// an inline image ignores a percentage: refused, not written and ignored
-	p := Plan(req(planDeck, nil), Gesture{Op: "resize", ID: "s0.b1.i0", Width: &Size{Value: 50, Unit: "%"}})
+	p := planOf(planDeck, Gesture{Op: "resize", ID: "s0.b1.i0", Width: &Size{Value: 50, Unit: "%"}})
 	if p.Code != "unsupported" || len(p.Edits) != 0 {
 		t.Fatalf("inline: %+v", p)
 	}
 	// a background image takes it, and the preview shows it
-	p = Plan(req(planDeck, nil), Gesture{Op: "resize", ID: "s1.b1.i1", Width: &Size{Value: 50, Unit: "%"}})
+	p = planOf(planDeck, Gesture{Op: "resize", ID: "s1.b1.i1", Width: &Size{Value: 50, Unit: "%"}})
 	if p.Error != "" || len(p.Edits) == 0 {
 		t.Fatalf("background: %+v", p)
 	}
@@ -108,7 +183,7 @@ func TestPlanPercent(t *testing.T) {
 func TestPlanConfigErrorRefuses(t *testing.T) {
 	src := "---\nslides: true\n---\n\n![](a.png)\n"
 	r := req(src, map[string]string{path("slides.hcl"): "this is = = not hcl {{\n"})
-	p := Plan(r, Gesture{Op: "resize", ID: "s0.b0.i0", Width: &Size{Value: 9}})
+	p := Plan(r, Gesture{Op: "resize", ID: "s0.b0.i0", Width: &Size{Value: 9}, Digest: Digest(src)})
 	if p.Code != "parse" || len(p.Diagnostics) == 0 || len(p.Edits) != 0 {
 		t.Fatalf("%+v", p)
 	}
@@ -130,13 +205,13 @@ func TestPlanRefusals(t *testing.T) {
 		{"reference image", "---\nslides: true\n---\n\n![a][r]\n\n[r]: x.png\n", Gesture{Op: "resize", ID: "s0.b0.i0", Width: &Size{Value: 9}}, "unsafe"},
 		{"does not parse", "---\nslides: true\n---\n{{ nope }}", Gesture{Op: "resize", ID: "s0.b0.i0", Width: &Size{Value: 9}}, "parse"},
 	} {
-		p := Plan(req(c.src, nil), c.g)
+		p := planOf(c.src, c.g)
 		if p.Code != c.code || p.Error == "" || len(p.Edits) != 0 || p.Edits == nil {
 			t.Errorf("%s: %+v", c.name, p)
 		}
 	}
 	// a parse failure carries the diagnostics
-	if p := Plan(req("---\nslides: true\n---\n{{ nope }}", nil), Gesture{Op: "resize", ID: "x"}); len(p.Diagnostics) == 0 {
+	if p := planOf("---\nslides: true\n---\n{{ nope }}", Gesture{Op: "resize", ID: "x"}); len(p.Diagnostics) == 0 {
 		t.Error("no diagnostics for a deck that does not parse")
 	}
 }
@@ -156,7 +231,7 @@ func FuzzPlanReadsBack(f *testing.F) {
 			n = -n
 		}
 		im := r.Images[n%len(r.Images)]
-		p := Plan(req(src, nil), Gesture{Op: "resize", ID: im.ID, Width: &Size{Value: v}})
+		p := planOf(src, Gesture{Op: "resize", ID: im.ID, Width: &Size{Value: v}})
 		if p.Error != "" || len(p.Edits) == 0 {
 			return
 		}

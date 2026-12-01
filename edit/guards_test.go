@@ -2,6 +2,8 @@ package edit
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -42,11 +44,28 @@ func TestPlanRefusesWhatDoesNotReadBack(t *testing.T) {
 	}
 }
 
+// A reference image whose label ends the file, or is followed by something
+// that is not '(' and still looks like the end of a destination: refused.
+func TestPlanLabelNotFollowedByADestination(t *testing.T) {
+	for _, src := range []string{"[a]: x.png\n\n![a]", "[a]: x.png\n\n![a]xy)"} {
+		d := parse(t, src)
+		if len(d.Images()) != 1 {
+			t.Fatalf("%q: %d images", src, len(d.Images()))
+		}
+		if _, err := Plan(src, d, Resize{Image: d.Images()[0].ID, Width: px(5)}); !errors.Is(err, ErrUnsafe) {
+			t.Errorf("%q: got %v, want ErrUnsafe", src, err)
+		}
+	}
+}
+
 func TestImagesErrorsOnBadTemplate(t *testing.T) {
-	if _, err := images("{{ if }}\n"); err == nil {
+	if _, err := images(brokenText, deck.Options{SpanMap: true}); err == nil {
 		t.Error("expected a parse error")
 	}
 }
+
+// brokenText does not parse even with templates off: its kinds are neither a mapping nor files.
+const brokenText = "---\nkinds: 5\n---\n"
 
 func TestVerifyRefusals(t *testing.T) {
 	src := "![a](x.png)\n"
@@ -60,22 +79,53 @@ func TestVerifyRefusals(t *testing.T) {
 	}
 	good := []TextEdit{{Start: img.Alt[1], End: img.Alt[1], Text: " w:5"}}
 	want := map[byte]string{'w': "5px"}
-	if err := verify(src, el, img, good, want); err != nil {
+	po := d.VerifyOptions()
+	if err := verify(src, po, el, img, good, want); err != nil {
 		t.Fatalf("good edit: %v", err)
 	}
-	if err := verify(src, el, img, []TextEdit{{Start: 0, End: 999}}, want); !errors.Is(err, ErrBadEdit) {
+	if err := verify(src, po, el, img, []TextEdit{{Start: 0, End: 999}}, want); !errors.Is(err, ErrBadEdit) {
 		t.Errorf("out of range: %v", err)
 	}
-	// An edit that makes the element unparsable.
-	bad := []TextEdit{{Start: 0, End: 0, Text: "{{ if }}"}}
-	if err := verify(src, el, img, bad, want); !errors.Is(err, ErrUnsafe) || !strings.Contains(err.Error(), "edited element does not parse: template: deck:1: missing value for if") {
+	// An edit that makes the element unparsable: a fixed refusal, no parser text.
+	bad := []TextEdit{{Start: 0, End: 0, Text: brokenText}}
+	if err := verify(src, po, el, img, bad, want); err != ErrUnsafe {
 		t.Errorf("unparsable after: %v", err)
 	}
 	// An element that was unparsable to begin with.
-	broken := "{{ if }}\n"
-	bel := deck.Element{Span: [2]int{0, len(broken)}}
-	if err := verify(broken, bel, img, nil, want); !errors.Is(err, ErrUnsafe) || !strings.Contains(err.Error(), "the element does not parse: template: deck:1: missing value for if") {
+	bel := deck.Element{Span: [2]int{0, len(brokenText)}}
+	if err := verify(brokenText, po, bel, img, nil, want); err != ErrUnsafe {
 		t.Errorf("unparsable before: %v", err)
+	}
+}
+
+// The check parses the element again with templates OFF and no disk: a deck
+// with template: false leaves {{ }} as text, and nothing in it may run, nor
+// its output come back in an error. The secrets are fakes.
+func TestVerifyRunsNoTemplateAndReadsNoFile(t *testing.T) {
+	dir := t.TempDir()
+	pointer := filepath.Join(dir, "pointer.txt")
+	if err := os.WriteFile(pointer, []byte("FAKESECRET-no-such-file"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GS_FAKE_SECRET", "FAKEENV-no-such-file")
+	for _, label := range []string{
+		`{{ include (include "` + pointer + `") }} *y*`,
+		`{{ include (env "GS_FAKE_SECRET") }} *y*`,
+	} {
+		src := "---\ntemplate: false\n---\n\n![" + label + "](a.png)\n"
+		d := parse(t, src)
+		ims := d.Images()
+		if len(ims) != 1 {
+			t.Fatalf("%q: %d images", label, len(ims))
+		}
+		_, err := Plan(src, d, Resize{Image: ims[0].ID, Width: px(10)})
+		if err != nil && (strings.Contains(err.Error(), "FAKE") || strings.Contains(err.Error(), "no-such-file")) {
+			t.Errorf("the error carries what a template read: %v", err)
+		}
+		po := d.VerifyOptions()
+		if !po.NoTemplate || po.FS == nil {
+			t.Errorf("verify options %+v", po)
+		}
 	}
 }
 
