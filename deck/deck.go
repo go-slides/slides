@@ -43,6 +43,8 @@ type Deck struct {
 	fmLines    int
 	lineMap    []int
 	lineStarts []int
+	// sm is the byte-span map state, set under Options.SpanMap (Elements).
+	sm *spanState
 	// refs are the link reference definitions, which a link in any slide
 	// may use: part of what RenderCache keys on.
 	refs string

@@ -27,6 +27,16 @@ const (
 // not marked: a mark there would stop the trim and change the output.
 // Errors are those of Expand, with Expand's columns.
 func ExpandLines(src string, opts Options) (string, []int, error) {
+	s, lines, _, err := ExpandLinesOwn(src, opts)
+	return s, lines, err
+}
+
+// ExpandLinesOwn is ExpandLines, also returning for each output line whether
+// it starts with a mark of its own: a line of src copied (whole, or with
+// actions expanded inside it), as opposed to one that took the source line
+// of the last mark before it (an included fragment, a trimmed line). A host
+// that wants byte spans checks such a line's text against its source line.
+func ExpandLinesOwn(src string, opts Options) (string, []int, []bool, error) {
 	opts = withLimits(opts)
 	var masked []string
 	body := src
@@ -41,10 +51,10 @@ func ExpandLines(src string, opts Options) (string, []int, error) {
 		// comes back unmapped rather than not at all.)
 		opts.lim = nil // the failed run's spending is not the next one's
 		s, err := Expand(src, opts)
-		return s, nil, err
+		return s, nil, nil, err
 	}
-	text, lines := unmarkLines(out)
-	return unmaskCode(text, masked), lines, nil
+	text, lines, own := unmarkLinesOwn(out)
+	return unmaskCode(text, masked), lines, own, nil
 }
 
 // markLines puts a mark at the start of every line of a (masked) template
@@ -140,9 +150,18 @@ func markLines(body string, delims [2]string) string {
 // unmarkLines removes the marks and returns, for each line of the result,
 // the source line its first mark names, or the last mark before it.
 func unmarkLines(s string) (string, []int) {
+	t, lines, _ := unmarkLinesOwn(s)
+	return t, lines
+}
+
+// unmarkLinesOwn is unmarkLines, also telling for each line of the result
+// whether it carries a mark of its own (true) or takes the line of the last
+// mark before it (false).
+func unmarkLinesOwn(s string) (string, []int, []bool) {
 	var b strings.Builder
 	b.Grow(len(s))
 	lines := []int{}
+	var own []bool
 	last, cur := 0, -1
 	for i := 0; i < len(s); {
 		// Copy a run free of marks and line breaks in one write.
@@ -169,20 +188,24 @@ func unmarkLines(s string) (string, []int) {
 			}
 		}
 		if s[i] == '\n' {
+			o := cur >= 0
 			if cur < 0 {
 				cur = last
 			}
 			lines = append(lines, cur)
+			own = append(own, o)
 			cur = -1
 		}
 		b.WriteByte(s[i])
 		i++
 	}
+	o := cur >= 0
 	if cur < 0 {
 		cur = last
 	}
 	lines = append(lines, cur)
-	return b.String(), lines
+	own = append(own, o)
+	return b.String(), lines, own
 }
 
 // execute parses and runs a template body; Expand's core.
