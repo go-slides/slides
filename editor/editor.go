@@ -14,7 +14,9 @@ import (
 	"hash/fnv"
 	"html"
 	"io"
+	"maps"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -122,13 +124,41 @@ type Result struct {
 	Digest string `json:"digest"`
 }
 
-// Digest is the length and the FNV-1a 64-bit hash of source, as text. It binds
-// a Gesture to the text its ids were read from: not a defence against a
-// forger, a check that the host did not mix two versions of the deck.
-func Digest(source string) string {
+// Digest is the length of the request's Source and the FNV-1a 64-bit hash of
+// everything the ids are made from, as text: the Source, its Path, NoConfig,
+// and every file and directory listing of the request. The ids depend on more
+// than the deck's text: a project file (slides.yaml, slides.hcl) can change how
+// the deck splits into slides, and an included file or a data file can change
+// how many blocks a template produces. A change in any of them changes the
+// digest, so a gesture planned against another version of them is refused as
+// stale. It binds a Gesture to what its ids were read from: not a defence
+// against a forger, a check that the host did not mix two versions of the
+// workspace. Lang and HTML do not shift ids and are not part of it.
+func Digest(r Request) string {
 	h := fnv.New64a()
-	_, _ = io.WriteString(h, source)
-	return strconv.Itoa(len(source)) + "-" + strconv.FormatUint(h.Sum64(), 16)
+	field := func(s string) {
+		_, _ = io.WriteString(h, strconv.Itoa(len(s)))
+		_, _ = io.WriteString(h, ":")
+		_, _ = io.WriteString(h, s)
+	}
+	field(r.Source)
+	field(r.Path)
+	field(strconv.FormatBool(r.NoConfig))
+	for _, k := range slices.Sorted(maps.Keys(r.Files)) {
+		field("f")
+		field(k)
+		field(r.Files[k])
+	}
+	for _, k := range slices.Sorted(maps.Keys(r.Dirs)) {
+		field("d")
+		field(k)
+		names := slices.Sorted(slices.Values(r.Dirs[k]))
+		field(strconv.Itoa(len(names)))
+		for _, n := range names {
+			field(n)
+		}
+	}
+	return strconv.Itoa(len(r.Source)) + "-" + strconv.FormatUint(h.Sum64(), 16)
 }
 
 // PreviewCSS lays the slides out in the editor's preview: one under the
@@ -140,7 +170,7 @@ const PreviewCSS = `#go-slides-preview{margin:0 auto}` +
 // Render builds the deck's preview.
 func Render(r Request) Result {
 	m := r.fs()
-	res := Result{Diagnostics: []Diagnostic{}, Elements: []deck.Element{}, Images: []deck.Image{}, Digest: Digest(r.Source)}
+	res := Result{Diagnostics: []Diagnostic{}, Elements: []deck.Element{}, Images: []deck.Image{}, Digest: Digest(r)}
 	cfg, err := r.config(m)
 	if err != nil {
 		res.Diagnostics = Diagnose(err, r.Path, r.Source)

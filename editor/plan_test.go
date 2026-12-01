@@ -61,7 +61,7 @@ func TestRenderExposesElements(t *testing.T) {
 // planOf plans g against src as a host does: with the digest of the render the
 // id was read from.
 func planOf(src string, g Gesture) PlanResult {
-	g.Digest = Digest(src)
+	g.Digest = Digest(req(src, nil))
 	return Plan(req(src, nil), g)
 }
 
@@ -79,6 +79,47 @@ func TestPlanRefusesAStaleGesture(t *testing.T) {
 	g.Digest = ""
 	if p := Plan(req(planDeck, nil), g); p.Code != "stale" {
 		t.Fatalf("no digest: %+v", p)
+	}
+}
+
+// The ids depend on the project's files as well as on the deck's text: a
+// change in any of them, or in the path or NoConfig, changes the digest.
+func TestDigestCoversWhatTheIdsAreMadeFrom(t *testing.T) {
+	base := req(planDeck, map[string]string{path("slides.hcl"): "a = 1\n", path("inc.md"): "x"})
+	base.Dirs = map[string][]string{path(): {"inc.md", "sub/"}}
+	d0 := Digest(base)
+	if d0 != Digest(base) {
+		t.Fatal("not deterministic")
+	}
+	change := map[string]func(r *Request){
+		"source":   func(r *Request) { r.Source += " " },
+		"path":     func(r *Request) { r.Path = path("other.md") },
+		"noconfig": func(r *Request) { r.NoConfig = true },
+		"project":  func(r *Request) { r.Files = map[string]string{path("slides.hcl"): "a = 2\n", path("inc.md"): "x"} },
+		"include":  func(r *Request) { r.Files = map[string]string{path("slides.hcl"): "a = 1\n", path("inc.md"): "y"} },
+		"newfile": func(r *Request) {
+			r.Files = map[string]string{path("slides.hcl"): "a = 1\n", path("inc.md"): "x", path("n"): ""}
+		},
+		"listing": func(r *Request) { r.Dirs = map[string][]string{path(): {"inc.md", "sub/", "new.md"}} },
+	}
+	for name, f := range change {
+		r := base
+		f(&r)
+		if Digest(r) == d0 {
+			t.Errorf("%s: the digest did not change", name)
+		}
+	}
+	// what does not shift ids does not count
+	r := base
+	r.Lang, r.HTML = "fr", true
+	if Digest(r) != d0 {
+		t.Error("Lang and HTML must not change the digest")
+	}
+	// a gesture read against one project file is stale against another
+	r = req(planDeck, map[string]string{path("slides.hcl"): "a = 2\n"})
+	g := Gesture{Op: "resize", ID: "s0.b1.i0", Width: &Size{Value: 5}, Digest: Digest(req(planDeck, map[string]string{path("slides.hcl"): "a = 1\n"}))}
+	if p := Plan(r, g); p.Code != "stale" {
+		t.Errorf("%+v", p)
 	}
 }
 
@@ -118,6 +159,18 @@ func TestPlanFixedMessagesAndUTF16(t *testing.T) {
 	}
 	if want := len(utf16.Encode([]rune(src[:e.End]))); e.EndUTF16 != want {
 		t.Errorf("end %d utf16 %d want %d", e.End, e.EndUTF16, want)
+	}
+	// undo: the inverse applies to the EDITED text, and carries its UTF-16 offsets
+	edited := apply(t, src, p.Edits)
+	inv, err := edit.Inverse(src, p.Edits)
+	if err != nil || len(inv) != 1 {
+		t.Fatalf("inverse %v %v", inv, err)
+	}
+	if want := len(utf16.Encode([]rune(edited[:inv[0].Start]))); inv[0].StartUTF16 != want || inv[0].StartUTF16 >= inv[0].Start {
+		t.Errorf("inverse start %d utf16 %d want %d", inv[0].Start, inv[0].StartUTF16, want)
+	}
+	if want := len(utf16.Encode([]rune(edited[:inv[0].End]))); inv[0].EndUTF16 != want {
+		t.Errorf("inverse end %d utf16 %d want %d", inv[0].End, inv[0].EndUTF16, want)
 	}
 	for _, g := range []Gesture{
 		{Op: "spin", ID: "x"},
@@ -183,7 +236,7 @@ func TestPlanPercent(t *testing.T) {
 func TestPlanConfigErrorRefuses(t *testing.T) {
 	src := "---\nslides: true\n---\n\n![](a.png)\n"
 	r := req(src, map[string]string{path("slides.hcl"): "this is = = not hcl {{\n"})
-	p := Plan(r, Gesture{Op: "resize", ID: "s0.b0.i0", Width: &Size{Value: 9}, Digest: Digest(src)})
+	p := Plan(r, Gesture{Op: "resize", ID: "s0.b0.i0", Width: &Size{Value: 9}, Digest: Digest(r)})
 	if p.Code != "parse" || len(p.Diagnostics) == 0 || len(p.Edits) != 0 {
 		t.Fatalf("%+v", p)
 	}

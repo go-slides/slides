@@ -77,7 +77,7 @@ func Plan(r Request, g Gesture) PlanResult {
 	if g.Op != "resize" {
 		return fail("bad-request", errBadRequest)
 	}
-	if g.Digest != Digest(r.Source) {
+	if g.Digest != Digest(r) {
 		return fail("stale", ErrStale.Error())
 	}
 	op := edit.Resize{Image: g.ID}
