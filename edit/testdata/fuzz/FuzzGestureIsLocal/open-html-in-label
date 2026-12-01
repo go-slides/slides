@@ -1,0 +1,7 @@
+go test fuzz v1
+string("![<a](x.png)\n\n![ok w:3%](y.png)\n")
+byte('\x00')
+float64(5)
+float64(5)
+byte('\x01')
+byte('\x01')

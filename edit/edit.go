@@ -1,0 +1,110 @@
+// Package edit turns a gesture on a rendered slide element (today: resizing an
+// image) into the minimal text edit of the deck file, and applies and undoes
+// such edits. The text is the only state: nothing here keeps a model.
+//
+// The laws it keeps (design doc §3), each held by a property test or a fuzzer:
+//
+//  1. Locality: Apply(src, edits) differs from src only inside the target span.
+//  2. Correctness: what the deck says after the edit is what the gesture asked.
+//  3. No-op stability: a gesture that changes nothing plans no edit.
+//  4. Inverse: Apply(Apply(src, E), Inverse(src, E)) == src.
+//
+// One gesture is one []TextEdit, applied as one step (one undo step).
+package edit
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/go-slides/slides/deck"
+)
+
+// TextEdit replaces src[Start:End] with Text. An insertion has Start == End.
+type TextEdit struct {
+	Start, End int
+	Text       string
+}
+
+// Errors returned by Plan and Apply.
+var (
+	// ErrBadEdit: edits out of bounds, overlapping or out of order.
+	ErrBadEdit = errors.New("edit: edits out of bounds, overlapping or unordered")
+	// ErrNoSpanMap: the deck was parsed without deck.Options.SpanMap, or does
+	// not belong to the source.
+	ErrNoSpanMap = errors.New("edit: the deck has no span map for this source")
+	// ErrNoTarget: no such image in the deck.
+	ErrNoTarget = errors.New("edit: no such image")
+	// ErrLocked: the element is produced by a template or normalised, so it
+	// has no text of its own to edit.
+	ErrLocked = errors.New("edit: the element is locked (templated or normalised)")
+	// ErrBadSize: a size that is not a finite number in range.
+	ErrBadSize = errors.New("edit: size out of range")
+	// ErrUnsafe: the text edit would not read back as the gesture asked (the
+	// context of the image changes how its alternative text is read).
+	ErrUnsafe = errors.New("edit: the edit does not read back as asked")
+)
+
+func check(n int, edits []TextEdit) error {
+	prev := 0
+	for _, e := range edits {
+		if e.Start < prev || e.End < e.Start || e.End > n {
+			return fmt.Errorf("%w: [%d,%d) in %d bytes after %d", ErrBadEdit, e.Start, e.End, n, prev)
+		}
+		prev = e.End
+	}
+	return nil
+}
+
+// Apply returns src with the edits applied. The edits must be in order, inside
+// src and not overlapping (several insertions at one offset are allowed and
+// land in the given order).
+func Apply(src string, edits []TextEdit) (string, error) {
+	if err := check(len(src), edits); err != nil {
+		return "", err
+	}
+	if len(edits) == 0 {
+		return src, nil
+	}
+	n := len(src)
+	for _, e := range edits {
+		n += len(e.Text) - (e.End - e.Start)
+	}
+	b := make([]byte, 0, n)
+	pos := 0
+	for _, e := range edits {
+		b = append(b, src[pos:e.Start]...)
+		b = append(b, e.Text...)
+		pos = e.End
+	}
+	b = append(b, src[pos:]...)
+	return string(b), nil
+}
+
+// Inverse returns the edits that, applied to Apply(src, edits), give src back.
+func Inverse(src string, edits []TextEdit) ([]TextEdit, error) {
+	if err := check(len(src), edits); err != nil {
+		return nil, err
+	}
+	inv := make([]TextEdit, len(edits))
+	shift := 0
+	for i, e := range edits {
+		s := e.Start + shift
+		inv[i] = TextEdit{Start: s, End: s + len(e.Text), Text: src[e.Start:e.End]}
+		shift += len(e.Text) - (e.End - e.Start)
+	}
+	return inv, nil
+}
+
+// Op is a gesture the package can plan.
+type Op interface {
+	plan(src string, d *deck.Deck) ([]TextEdit, error)
+}
+
+// Plan returns the text edits for op on src. d must come from
+// deck.Parse(src, deck.Options{SpanMap: true, ...}) of the same src.
+func Plan(src string, d *deck.Deck, op Op) ([]TextEdit, error) {
+	if d == nil || op == nil {
+		return nil, ErrNoSpanMap
+	}
+	return op.plan(src, d)
+}

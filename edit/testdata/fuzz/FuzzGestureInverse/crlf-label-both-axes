@@ -1,0 +1,7 @@
+go test fuzz v1
+string("# T\r\n\r\n![w:1 h:2\r\n x](a.png) and ![b](c.png)\r\n")
+byte('\x00')
+float64(400)
+float64(300)
+byte('\x03')
+byte('\x00')
