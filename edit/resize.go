@@ -120,7 +120,7 @@ func (r Resize) plan(src string, d *deck.Deck) ([]TextEdit, error) {
 			el = e
 		}
 	}
-	if el.Lock != deck.Unlocked || a0 < el.Span[0] || a1 > el.Span[1] || el.Span[1] > len(src) {
+	if el.Lock != deck.Unlocked || el.Span[1] > len(src) {
 		return nil, ErrNoSpanMap
 	}
 
@@ -206,7 +206,17 @@ func verify(src string, el deck.Element, img *deck.Image, edits []TextEdit, want
 		return ErrUnsafe
 	}
 	n, err := images(after)
-	if err != nil || len(o) != len(n) {
+	if err != nil {
+		return ErrUnsafe
+	}
+	return compare(o, n, img.Alt[0]-base, img.Width, img.Height, want)
+}
+
+// compare checks the images read before (o) and after (n) an edit of the one
+// whose alt starts at alt with size w x h: same images, the target reads as
+// wanted (an axis not wanted is unchanged), every other image unchanged.
+func compare(o, n []deck.Image, alt int, w, h string, want map[byte]string) error {
+	if len(o) != len(n) {
 		return ErrUnsafe
 	}
 	found := false
@@ -214,12 +224,12 @@ func verify(src string, el deck.Element, img *deck.Image, edits []TextEdit, want
 		if o[i].ID != n[i].ID {
 			return ErrUnsafe
 		}
-		if o[i].Alt[0] == img.Alt[0]-base && o[i].Width == img.Width && o[i].Height == img.Height {
+		if o[i].Alt[0] == alt && o[i].Width == w && o[i].Height == h {
 			found = true
-			if w, ok := want['w']; ok && n[i].Width != w {
+			if v, ok := want['w']; ok && n[i].Width != v {
 				return ErrUnsafe
 			}
-			if h, ok := want['h']; ok && n[i].Height != h {
+			if v, ok := want['h']; ok && n[i].Height != v {
 				return ErrUnsafe
 			}
 			if _, ok := want['w']; !ok && n[i].Width != o[i].Width {

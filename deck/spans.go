@@ -88,9 +88,9 @@ type spanState struct {
 // elemMeta ties an unlocked element to its node and to where its text sits in
 // the parsed Markdown (bodyStart) and in the normalised file (normStart..normEnd).
 type elemMeta struct {
-	elem                int
-	node                ast.Node
-	bodyStart           int
+	elem               int
+	node               ast.Node
+	bodyStart          int
 	normStart, normEnd int
 }
 

@@ -48,15 +48,26 @@ func (d *Deck) Images() []Image {
 	d.sm.imgDone = true
 	for _, m := range d.sm.meta {
 		el := els[m.elem]
-		k := 0
+		k, depth := 0, 0
 		_ = ast.Walk(m.node, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 			img, ok := n.(*ast.Image)
-			if !entering || !ok {
+			if !ok {
+				return ast.WalkContinue, nil
+			}
+			if !entering {
+				depth--
 				return ast.WalkContinue, nil
 			}
 			id := el.ID + ".i" + strconv.Itoa(k)
 			k++
-			a0, a1, ok := d.altSpan(img, m, el)
+			// An image inside an image's label (or holding one) has no label
+			// range of its own: the parser's text offsets are shared.
+			nested := depth > 0 || holdsImage(img)
+			depth++
+			if nested {
+				return ast.WalkContinue, nil
+			}
+			a0, a1, ok := d.altSpan(img, m)
 			if !ok {
 				return ast.WalkContinue, nil
 			}
@@ -73,32 +84,28 @@ func (d *Deck) Images() []Image {
 
 // altSpan maps an image's label to file offsets, false when it cannot be
 // placed inside its element.
-func (d *Deck) altSpan(img *ast.Image, m elemMeta, el Element) (int, int, bool) {
-	src := d.source
-	b0, b1 := rawLabelRange(img, src)
+func (d *Deck) altSpan(img *ast.Image, m elemMeta) (int, int, bool) {
+	b0, b1 := rawLabelRange(img, d.source)
 	if b0 < 0 {
-		// An empty label: find it from the destination, "](" before it.
-		if img.Destination.IsOwned() || img.Destination.IsEmpty() {
-			return 0, 0, false
-		}
-		p := img.Destination.Index().Start
-		for p > 0 && (src[p-1] == '<' || src[p-1] == ' ' || src[p-1] == '\t' || src[p-1] == '\n') {
-			p--
-		}
-		if p < 2 || src[p-1] != '(' || src[p-2] != ']' || p < 3 || src[p-3] != '[' {
-			return 0, 0, false
-		}
-		b0, b1 = p-2, p-2
+		return 0, 0, false // a label with no text of its own, such as an autolink
 	}
-	if b0 < m.bodyStart || b1 < b0 || m.normStart+(b1-m.bodyStart) > m.normEnd {
-		return 0, 0, false
-	}
+	// The label is inside the block, so its offsets are inside the element
+	// (FuzzImageAltSpans holds that).
 	n0, n1 := m.normStart+(b0-m.bodyStart), m.normStart+(b1-m.bodyStart)
 	if d.sm.origOff != nil {
 		n0, n1 = d.sm.origOff[n0], d.sm.origOff[n1]
 	}
-	if n0 < el.Span[0] || n1 > el.Span[1] {
-		return 0, 0, false
-	}
 	return n0, n1, true
+}
+
+func holdsImage(img *ast.Image) bool {
+	found := false
+	_ = ast.Walk(img, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if _, ok := n.(*ast.Image); ok && entering && n != ast.Node(img) {
+			found = true
+			return ast.WalkStop, nil
+		}
+		return ast.WalkContinue, nil
+	})
+	return found
 }

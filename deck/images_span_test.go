@@ -3,6 +3,8 @@ package deck
 import (
 	"strings"
 	"testing"
+
+	"github.com/yuin/goldmark/v2/ast"
 )
 
 func checkImages(t testing.TB, src string) {
@@ -71,6 +73,61 @@ func TestImageAltSpans(t *testing.T) {
 	}
 	if len(got) != 4 || got[0] != "s0.b1.i0=w:1  x|1px|" || got[1] != "s0.b1.i1=||" || got[2] != "s0.b1.i2= ||" || got[3] != "s0.b2.i0=*e* h:5%||5%" {
 		t.Fatalf("got %q", got)
+	}
+}
+
+func TestImagesWithoutALabelRangeAreLeftOut(t *testing.T) {
+	for _, c := range []struct {
+		src  string
+		want int // the images listed (ids are counted over all of them)
+	}{
+		{"![<http://a.b>](x.png)\n", 0},             // no text of its own in the label
+		{"![![](q.png)](x.png)\n", 0},               // an image in an image: shared offsets
+		{"![a](x.png) ![<http://a.b>](y.png)\n", 1}, // the others stay
+		{"![][r]\n\n[r]: a.png\n", 1},
+	} {
+		checkImages(t, c.src)
+		d, err := Parse([]byte(c.src), Options{SpanMap: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := len(d.Images()); got != c.want {
+			t.Errorf("%q: %d images, want %d: %+v", c.src, got, c.want, d.Images())
+		}
+	}
+	d, _ := Parse([]byte("![<http://a.b>](x.png) ![b](y.png)\n"), Options{SpanMap: true})
+	if im := d.Images(); len(im) != 1 || im[0].ID != "s0.b0.i1" {
+		t.Errorf("ids must count the left-out image: %+v", im)
+	}
+}
+
+func TestRawLabelRange(t *testing.T) {
+	for _, c := range []struct {
+		src        string
+		start, end int
+	}{
+		{"![<http://a.b>](x.png)\n", -1, -1},
+		{"![](x.png)\n", 2, 2},
+		{"![a *b*](x.png)\n", 2, 7},
+	} {
+		d, err := Parse([]byte(c.src), Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var img *ast.Image
+		_ = ast.Walk(d.doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+			if i, ok := n.(*ast.Image); ok && entering {
+				img = i
+			}
+			return ast.WalkContinue, nil
+		})
+		a, b := rawLabelRange(img, d.source)
+		if a != c.start || b != c.end {
+			t.Errorf("%q: %d,%d want %d,%d", c.src, a, b, c.start, c.end)
+		}
+		if a < 0 && rawLabel(img, d.source) != "" {
+			t.Errorf("%q: rawLabel must be empty without a range", c.src)
+		}
 	}
 }
 
