@@ -2,6 +2,7 @@ package edit
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/go-slides/slides/deck"
@@ -67,13 +68,13 @@ func TestVerifyRefusals(t *testing.T) {
 	}
 	// An edit that makes the element unparsable.
 	bad := []TextEdit{{Start: 0, End: 0, Text: "{{ if }}"}}
-	if err := verify(src, el, img, bad, want); !errors.Is(err, ErrUnsafe) {
+	if err := verify(src, el, img, bad, want); !errors.Is(err, ErrUnsafe) || !strings.Contains(err.Error(), "edited element does not parse: template: deck:1: missing value for if") {
 		t.Errorf("unparsable after: %v", err)
 	}
 	// An element that was unparsable to begin with.
 	broken := "{{ if }}\n"
 	bel := deck.Element{Span: [2]int{0, len(broken)}}
-	if err := verify(broken, bel, img, nil, want); !errors.Is(err, ErrUnsafe) {
+	if err := verify(broken, bel, img, nil, want); !errors.Is(err, ErrUnsafe) || !strings.Contains(err.Error(), "the element does not parse: template: deck:1: missing value for if") {
 		t.Errorf("unparsable before: %v", err)
 	}
 }
@@ -94,7 +95,8 @@ func TestCompare(t *testing.T) {
 		ok   bool
 	}{
 		{"good", o, []deck.Image{im("a", 2, "9px", ""), im("b", 20, "", "3px")}, 2, "1px", "", wantW, true},
-		{"count", o, o[:1], 2, "1px", "", wantW, false},
+		{"count more", o, []deck.Image{im("a", 2, "9px", ""), im("b", 20, "", "3px"), im("c", 30, "", "")}, 2, "1px", "", wantW, false},
+		{"count fewer", o, []deck.Image{im("a", 2, "9px", "")}, 2, "1px", "", wantW, false},
 		{"id", o, []deck.Image{im("a", 2, "9px", ""), im("c", 20, "", "3px")}, 2, "1px", "", wantW, false},
 		{"target missing", o, []deck.Image{im("a", 2, "9px", ""), im("b", 20, "", "3px")}, 7, "1px", "", wantW, false},
 		{"target size differs", o, []deck.Image{im("a", 2, "9px", ""), im("b", 20, "", "3px")}, 2, "5px", "", wantW, false},

@@ -1,6 +1,7 @@
 package edit
 
 import (
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -203,11 +204,11 @@ func verify(src string, el deck.Element, img *deck.Image, edits []TextEdit, want
 	}
 	o, err := images(before)
 	if err != nil {
-		return ErrUnsafe
+		return fmt.Errorf("%w: the element does not parse: %v", ErrUnsafe, err)
 	}
 	n, err := images(after)
 	if err != nil {
-		return ErrUnsafe
+		return fmt.Errorf("%w: the edited element does not parse: %v", ErrUnsafe, err)
 	}
 	return compare(o, n, img.Alt[0]-base, img.Width, img.Height, want)
 }
