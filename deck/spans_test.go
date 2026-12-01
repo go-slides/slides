@@ -245,6 +245,28 @@ func TestUTF16Offsets(t *testing.T) {
 	}
 }
 
+// Without a span map the offsets are returned as given; for ASCII text the
+// conversion builds no table and allocates nothing.
+func TestUTF16WithoutTableOrMap(t *testing.T) {
+	d, err := Parse([]byte("# plain\n"), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := d.UTF16(5); got != 5 {
+		t.Errorf("no span map: %d", got)
+	}
+	a := spanDeck(t, "# plain\n\ntext\n", Options{})
+	if got := a.UTF16(5); got != 5 {
+		t.Errorf("ascii: %d", got)
+	}
+	if n := testing.AllocsPerRun(20, func() { _ = a.UTF16(7) }); n != 0 {
+		t.Errorf("ascii UTF16 allocates %v", n)
+	}
+	if a.sm.u16 != nil {
+		t.Error("an ASCII file got a table")
+	}
+}
+
 func TestElementSpansCRLFAndNUL(t *testing.T) {
 	src := "# T\r\n\r\nline\r\nmore\r\n\r\nbad\x00one\r\n\r\nlast\r\n"
 	els := checkSpans(t, src, Options{})
