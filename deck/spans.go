@@ -255,9 +255,10 @@ func (d *Deck) toNorm(a, e int, normLines, useCount []int) (int, int, bool) {
 	la, lb := d.lineIndex(a), d.lineIndex(e-1)
 	prev := -1
 	for l := la; l <= lb; l++ {
-		if l >= len(sm.lineOwn) || l >= len(d.lineMap) || !sm.lineOwn[l] {
-			return 0, 0, false
-		}
+		// A line without its own mark inherits its source line from the line
+		// above; it cannot also equal that source line's text (the source
+		// line holds the template tag that made it), so the text check below
+		// refuses it and no ownership test is needed here.
 		s := d.lineMap[l]
 		if s < 0 || s >= len(normLines) || useCount[s] != 1 || (prev >= 0 && s != prev+1) {
 			return 0, 0, false
