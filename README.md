@@ -1132,7 +1132,8 @@ ones in its Example menu.
 | [`slides`](slides.go) | wires them together; `Build.Doc` makes the `doc.Doc` |
 | [`project`](project) | the configuration a deck is built with: built-ins, `slides.hcl`/`slides.yaml`, then the flags (in v0.6.0) |
 | [`vfs`](vfs) | the files a build reads: the disk, or a map an editor hands over, which reports what it lacked (in v0.6.0) |
-| [`editor`](editor) | for editors, as data: the preview, problems positioned on lines, completion and hover (in v0.6.0) |
+| [`editor`](editor) | for editors, as data: the preview, problems positioned on lines, completion and hover (in v0.6.0); the deck's elements and images (`Result.Elements`, `Result.Images`) and `editor.Plan`, a gesture as text edits (in v0.32.0) |
+| [`edit`](edit) | a gesture on the preview as a list of text edits of the deck file: `Plan`, `Apply`, `Inverse`; resizing an image through its `w:`/`h:` words (in v0.32.0) |
 
 Since v0.13.0 the exports take a `*doc.Doc` (`b.Doc()` of a `*slides.Build`),
 and `export` imports none of the renderer (goldmark, rouge, hcl, the
@@ -1152,6 +1153,25 @@ left as TeX source without the math font, an emoji left as text without its
 picture) is rendered again after the next `mathfont.Register` or
 `emoji.Register`; the slides without a formula or an emoji stay cached, so a
 host that registers a provider late needs no cache flush of its own.
+
+### Editing the preview (v0.32.0)
+
+`editor.Render` also returns `Elements` (each top-level block of the deck with
+a stable id such as `s1.b0`, its byte span in the source and whether it is
+locked, that is templated) and `Images` (each inline image of an unlocked
+element, id `s1.b0.i0`, the span of its alternative text, the `w:`/`h:` size
+the renderer reads, and `Background` for a `bg` image). Both are lists, never
+`null`.
+
+`editor.Plan(req, editor.Gesture{Op: "resize", ID: "s1.b0.i0", Width: &editor.Size{Value: 320}})`
+returns `PlanResult{Edits, Error, Code, Diagnostics}`: the `TextEdit`s that
+write the size into the image's `w:`/`h:` words, touching nothing else. A host
+applies them with `edit.Apply` (one gesture, one undo step; `edit.Inverse`
+gives the way back), and renders again. Nothing is written that the renderer
+would ignore: a percentage is accepted for a background image only, an inline
+image gets code `unsupported`, as in Marpit. Other codes: `bad-request`,
+`no-target`, `bad-size`, `locked`, `unsafe`, `parse`. A plan for a label of
+plain words allocates 9 times, against 2149 before v0.32.0.
 
 ## License
 
