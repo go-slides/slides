@@ -260,6 +260,16 @@ func encodeURI(s string) string {
 // rawLabel returns an image's alternative text as written in the source,
 // which is what Marpit parses for options.
 func rawLabel(img *ast.Image, source []byte) string {
+	start, stop := rawLabelRange(img, source)
+	if start < 0 {
+		return ""
+	}
+	return string(source[start:stop])
+}
+
+// rawLabelRange is the byte range of rawLabel in source, (-1, -1) when the
+// parser kept no text of the label.
+func rawLabelRange(img *ast.Image, source []byte) (int, int) {
 	start, stop := -1, -1
 	_ = ast.Walk(img, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
@@ -287,7 +297,7 @@ func rawLabel(img *ast.Image, source []byte) string {
 		return ast.WalkContinue, nil
 	})
 	if start < 0 {
-		return ""
+		return -1, -1
 	}
 	// Emphasis and code delimiters around the first and last text belong
 	// to the label too: widen to the brackets.
@@ -297,7 +307,7 @@ func rawLabel(img *ast.Image, source []byte) string {
 	for stop < len(source) && source[stop] != ']' {
 		stop++
 	}
-	return string(source[start:stop])
+	return start, stop
 }
 
 func commentContent(n ast.Node, source []byte) string {

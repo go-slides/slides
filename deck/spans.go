@@ -79,6 +79,19 @@ type spanState struct {
 
 	done  bool
 	elems []Element
+	meta  []elemMeta // the unlocked elements, for Images
+
+	imgDone bool
+	imgs    []Image
+}
+
+// elemMeta ties an unlocked element to its node and to where its text sits in
+// the parsed Markdown (bodyStart) and in the normalised file (normStart..normEnd).
+type elemMeta struct {
+	elem                int
+	node                ast.Node
+	bodyStart           int
+	normStart, normEnd int
 }
 
 // normOffsets returns the normalised form of src and, when it differs, the
@@ -240,6 +253,7 @@ func (d *Deck) buildElements() []Element {
 			}
 		}
 		el.Span = [2]int{os, oe}
+		sm.meta = append(sm.meta, elemMeta{elem: len(out), node: n, bodyStart: a, normStart: ns, normEnd: ne})
 		out = append(out, el)
 	}
 	return out
