@@ -52,6 +52,11 @@ type Options struct {
 	// that produced them (Slide.Line, Deck.SourceLine), for an editor's
 	// scroll sync. It costs a pass over the template's text.
 	LineMap bool
+	// SpanMap keeps what Deck.Elements needs to map each top-level block back
+	// to its byte span in the deck file (and to lock the blocks templates
+	// produced). It costs a copy of the file and, with templates, a line map
+	// pass; it changes no rendering.
+	SpanMap bool
 }
 
 // Front-matter keys this tool reads besides directives.
@@ -69,10 +74,20 @@ func Parse(src []byte, opts Options) (*Deck, error) {
 	s := string(src)
 	// The replacer copies the whole source even when it changes nothing,
 	// which is the usual case (no CR, no NUL).
-	if strings.ContainsAny(s, "\r\x00") {
+	var sm *spanState
+	if opts.SpanMap {
+		sm = &spanState{src: s}
+		sm.norm, sm.origOff = normOffsets(s)
+		s = sm.norm
+	} else if strings.ContainsAny(s, "\r\x00") {
 		s = normalizer.Replace(s)
 	}
 	fmText, body, fmLines, hasFM := splitFrontMatter(s)
+	if sm != nil {
+		sm.fmBytes = len(s) - len(body)
+		sm.identity = true
+	}
+	preBody := body
 
 	// An HCL front matter becomes the YAML front matter it stands for;
 	// its values are final, so templates leave them alone.
@@ -169,18 +184,25 @@ func Parse(src []byte, opts Options) (*Deck, error) {
 		// Blank lines in place of the front matter make template errors
 		// report the deck file's own line numbers.
 		pad := strings.Repeat("\n", fmLines)
-		if opts.LineMap {
+		if opts.LineMap || sm != nil {
 			var lines []int
-			if body, lines, err = interp.ExpandLines(pad+body, io); err != nil {
+			var own []bool
+			if body, lines, own, err = interp.ExpandLinesOwn(pad+body, io); err != nil {
 				return nil, err
 			}
 			if len(lines) >= fmLines {
 				d.lineMap = lines[fmLines:]
+				if sm != nil {
+					sm.lineOwn = own[fmLines:]
+				}
 			}
 		} else if body, err = interp.Expand(pad+body, io); err != nil {
 			return nil, err
 		}
 		body = body[len(pad):]
+		if sm != nil && body != preBody {
+			sm.identity = false
+		}
 	}
 	if line, err := checkNesting(body); err != nil {
 		return nil, d.errorf(fmLines+line, "%v", err)
@@ -188,6 +210,7 @@ func Parse(src []byte, opts Options) (*Deck, error) {
 	d.Kinds = kinds
 	d.source = []byte(body)
 	d.fmLines = fmLines
+	d.sm = sm
 
 	pc := parser.NewContext()
 	doc := markdown().Parse(d.source, parser.WithContext(pc))
