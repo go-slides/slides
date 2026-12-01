@@ -49,7 +49,7 @@ func TestResizeTable(t *testing.T) {
 		{"keeps the long key and its unit", "![width:400px](a.png)", "s0.b0.i0", px(500), nil, "![width:500px](a.png)"},
 		{"unit-less stays unit-less", "![w:400](a.png)", "s0.b0.i0", px(500), nil, "![w:500](a.png)"},
 		{"last keyword wins", "![w:1 w:2](a.png)", "s0.b0.i0", px(9), nil, "![w:1 w:9](a.png)"},
-		{"percent", "![](a.png)", "s0.b0.i0", pct(50), nil, "![w:50%](a.png)"},
+		{"percent on a background", "![bg](a.png)", "s0.b0.i0", pct(50), nil, "![bg w:50%](a.png)"},
 		{"from percent to px", "![w:50%](a.png)", "s0.b0.i0", px(300), nil, "![w:300](a.png)"},
 		{"from em to px", "![w:2em](a.png)", "s0.b0.i0", px(300), nil, "![w:300](a.png)"},
 		{"from auto", "![h:auto](a.png)", "s0.b0.i0", nil, px(80), "![h:80](a.png)"},
@@ -74,9 +74,40 @@ func TestResizeTable(t *testing.T) {
 	}
 }
 
+// plainLabel skips verification: true for plain words, false for anything that
+// could open or close a construct, and for a reference image.
+func TestPlainLabel(t *testing.T) {
+	for _, c := range []struct {
+		src  string
+		want bool
+	}{
+		{"![w:100 a-b 1.5](a.png)", true},
+		{"![w:100 *x*](a.png)", false},
+		{"![w:100 `x`](a.png)", false},
+		{"![w:100 x\ty](a.png)", false},
+		{"![bg w:50% x](a.png)", true},
+		{"![w:100][r]\n\n[r]: a.png\n", false},
+	} {
+		d := parse(t, c.src)
+		img := d.Images()[0]
+		a0, a1 := img.Alt[0], img.Alt[1]
+		if got := plainLabel(c.src, a0, a1, words(c.src, a0, a1)); got != c.want {
+			t.Errorf("%q: %v, want %v", c.src, got, c.want)
+		}
+	}
+}
+
+func TestResizeInlinePercentRefused(t *testing.T) {
+	for _, src := range []string{"![](a.png)", "![w:50%](a.png)", "![x *y*](a.png)"} {
+		if _, es, err := resize(t, src, "s0.b0.i0", pct(50), nil); !errors.Is(err, ErrUnsupported) || len(es) != 0 {
+			t.Errorf("%q: %v %v, want ErrUnsupported", src, es, err)
+		}
+	}
+}
+
 func TestResizeNoOpWritesNothing(t *testing.T) {
 	for _, src := range []string{
-		"![w:400](a.png)", "![width:400px](a.png)", "![w:400px h:300](a.png)", "![w:50%](a.png)",
+		"![w:400](a.png)", "![width:400px](a.png)", "![w:400px h:300](a.png)", "![bg w:50%](a.png)",
 	} {
 		w := px(400)
 		if strings.Contains(src, "%") {

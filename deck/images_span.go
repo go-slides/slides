@@ -11,14 +11,19 @@ import (
 type Image struct {
 	// ID is "<element id>.i<k>", k counting the images of the element in
 	// document order.
-	ID      string
-	Element string
+	ID      string `json:"id"`
+	Element string `json:"element"`
 	// Alt is the half-open byte range of the alternative text as written,
 	// between the brackets, in the file given to Parse.
-	Alt [2]int
+	Alt [2]int `json:"alt"`
 	// Width and Height are what the renderer reads from the alternative text:
 	// "400px", "50%", "auto"..., "" when no w:/h: keyword is there.
-	Width, Height string
+	Width  string `json:"width,omitempty"`
+	Height string `json:"height,omitempty"`
+	// Background is set for a background image (the bg keyword). Its sizes
+	// may be percentages of the slide; an inline image's may not (the
+	// renderer leaves a percentage on an inline image alone, as Marpit does).
+	Background bool `json:"background,omitempty"`
 }
 
 // SizeWord reads one word of an image's alternative text as a w:/h: keyword.
@@ -74,6 +79,7 @@ func (d *Deck) Images() []Image {
 			im := Image{ID: id, Element: el.ID, Alt: [2]int{a0, a1}}
 			if meta := d.info[n]; meta != nil && meta.image != nil {
 				im.Width, im.Height = meta.image.width, meta.image.height
+				im.Background = meta.image.background
 			}
 			d.sm.imgs = append(d.sm.imgs, im)
 			return ast.WalkContinue, nil

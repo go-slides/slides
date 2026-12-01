@@ -16,8 +16,10 @@ const (
 	// Px is a length in CSS pixels, the default.
 	Px Unit = "px"
 	// Pct is a percentage. The syntax (w:50%) is Marpit's and the deck reads
-	// it; the renderer applies it to background images, and leaves an inline
-	// image's width alone (inlineStyle in the deck package).
+	// it; the renderer applies it to background images only, and leaves an
+	// inline image alone (inlineStyle in the deck package, as Marpit does:
+	// the oracle test holds it). A Resize in Pct of an inline image is
+	// therefore refused with ErrUnsupported, not written and ignored.
 	Pct Unit = "%"
 )
 
@@ -143,6 +145,9 @@ func (r Resize) plan(src string, d *deck.Deck) ([]TextEdit, error) {
 		if err != nil {
 			return nil, err
 		}
+		if ax.dim.Unit == Pct && !img.Background {
+			return nil, ErrUnsupported
+		}
 		want[ax.key] = read
 		if ax.have == read {
 			continue // no-op for this axis: nothing is written
@@ -182,10 +187,45 @@ func (r Resize) plan(src string, d *deck.Deck) ([]TextEdit, error) {
 			edits[j], edits[j-1] = edits[j-1], edits[j]
 		}
 	}
-	if err := verify(src, el, img, edits, want); err != nil {
-		return nil, err
+	// An alternative text made only of plain words cannot change how its
+	// image, or any other construct, parses when a size word is edited, so
+	// the two verification parses are for the other texts only.
+	if !plainLabel(src, a0, a1, ws) {
+		if err := verify(src, el, img, edits, want); err != nil {
+			return nil, err
+		}
 	}
 	return edits, nil
+}
+
+// plainLabel reports whether the label src[a0:a1] holds nothing but size
+// keywords and words of letters, digits, '.', '%' and '-', and its image is
+// an inline one (the ']' is followed by '('). Such a label has no character
+// that opens or closes a construct, so an edit of a size word reads back as
+// asked by construction. FuzzGestureDoesWhatItSays asserts it on arbitrary
+// text, with this shortcut in place.
+func plainLabel(src string, a0, a1 int, ws []word) bool {
+	if a1+1 >= len(src) || src[a1+1] != '(' {
+		return false
+	}
+	for i := a0; i < a1; i++ {
+		if isSpace(src[i]) && src[i] != ' ' {
+			return false
+		}
+	}
+	for _, w := range ws {
+		t := src[w.start:w.end]
+		if _, _, _, ok := deck.SizeWord(t); ok {
+			continue
+		}
+		for j := 0; j < len(t); j++ {
+			c := t[j]
+			if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.' || c == '%' || c == '-') {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // verify parses the element's own text before and after the edit, alone, and

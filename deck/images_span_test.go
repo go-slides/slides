@@ -1,6 +1,7 @@
 package deck
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -73,6 +74,26 @@ func TestImageAltSpans(t *testing.T) {
 	}
 	if len(got) != 4 || got[0] != "s0.b1.i0=w:1  x|1px|" || got[1] != "s0.b1.i1=||" || got[2] != "s0.b1.i2= ||" || got[3] != "s0.b2.i0=*e* h:5%||5%" {
 		t.Fatalf("got %q", got)
+	}
+}
+
+func TestImageBackgroundFlagAndJSON(t *testing.T) {
+	src := "![bg w:50%](a.png) ![w:5](b.png)\n"
+	d, err := Parse([]byte(src), Options{SpanMap: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ims := d.Images()
+	if len(ims) != 2 || !ims[0].Background || ims[1].Background {
+		t.Fatalf("%+v", ims)
+	}
+	b, _ := json.Marshal(ims[1])
+	if strings.Contains(string(b), "background") {
+		t.Errorf("inline image json carries background: %s", b)
+	}
+	b, _ = json.Marshal(ims[0])
+	if !strings.Contains(string(b), `"background":true`) {
+		t.Errorf("background json: %s", b)
 	}
 }
 

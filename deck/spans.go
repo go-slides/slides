@@ -33,19 +33,19 @@ const (
 // written in the deck file.
 type Element struct {
 	// ID is stable within one parse: "s<slide>.b<block>".
-	ID    string
-	Kind  ElemKind
-	Slide int
+	ID    string   `json:"id"`
+	Kind  ElemKind `json:"kind"`
+	Slide int      `json:"slide"`
 	// Block is the index of the block in its slide.
-	Block int
+	Block int `json:"block"`
 	// Span is the half-open byte range [start,end) of the FILE (the bytes
 	// given to Parse, front matter and CRLF included) holding the block: from
 	// the start of its first line to the end of its last non-blank line, no
 	// line break included. Link reference definitions that follow the block
 	// without a block between are part of it. Span is {0,0} when Lock is set.
-	Span [2]int
+	Span [2]int `json:"span"`
 	// Lock is Unlocked for an element that is literal text of the file.
-	Lock LockReason
+	Lock LockReason `json:"lock,omitempty"`
 }
 
 // Elements returns the top-level blocks of every slide with their byte spans

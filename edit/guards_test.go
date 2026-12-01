@@ -16,7 +16,7 @@ func TestApplyNoEditsAllocatesNothing(t *testing.T) {
 }
 
 func TestPlanNoOpIsCheaperThanAnEdit(t *testing.T) {
-	src := "![w:100](a.png)\n"
+	src := "![w:100 *x*](a.png)\n" // not a plain label, so a real plan verifies
 	d := parse(t, src)
 	noop := testing.AllocsPerRun(20, func() { _, _ = Plan(src, d, Resize{Image: "s0.b0.i0", Width: px(100)}) })
 	real := testing.AllocsPerRun(20, func() { _, _ = Plan(src, d, Resize{Image: "s0.b0.i0", Width: px(200)}) })
