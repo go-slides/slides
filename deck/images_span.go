@@ -3,6 +3,7 @@ package deck
 import (
 	"strconv"
 
+	"github.com/go-slides/slides/vfs"
 	"github.com/yuin/goldmark/v2/ast"
 )
 
@@ -11,14 +12,37 @@ import (
 type Image struct {
 	// ID is "<element id>.i<k>", k counting the images of the element in
 	// document order.
-	ID      string
-	Element string
+	ID      string `json:"id"`
+	Element string `json:"element"`
 	// Alt is the half-open byte range of the alternative text as written,
 	// between the brackets, in the file given to Parse.
-	Alt [2]int
+	Alt [2]int `json:"alt"`
+	// AltUTF16 is Alt in UTF-16 code units, for JavaScript hosts.
+	AltUTF16 [2]int `json:"altUtf16"`
 	// Width and Height are what the renderer reads from the alternative text:
 	// "400px", "50%", "auto"..., "" when no w:/h: keyword is there.
-	Width, Height string
+	Width  string `json:"width,omitempty"`
+	Height string `json:"height,omitempty"`
+	// Background is set for a background image (the bg keyword). Its sizes
+	// may be percentages of the slide; an inline image's may not (the
+	// renderer leaves a percentage on an inline image alone, as Marpit does).
+	Background bool `json:"background,omitempty"`
+}
+
+// VerifyOptions are the options to parse one element's own text again, to
+// check how an edit reads back: the deck's, with templates off (the text is
+// literal, and a template must never run for a check), no file reads (an empty
+// file system, not the disk), and no theme lookup.
+func (d *Deck) VerifyOptions() Options {
+	o := d.opts
+	o.NoTemplate = true
+	o.SpanMap = true
+	o.FS = vfs.NewMap(nil)
+	o.BaseDir = ""
+	o.Data = nil
+	o.ThemeKinds = nil
+	o.LineMap = false
+	return o
 }
 
 // SizeWord reads one word of an image's alternative text as a w:/h: keyword.
@@ -71,9 +95,10 @@ func (d *Deck) Images() []Image {
 			if !ok {
 				return ast.WalkContinue, nil
 			}
-			im := Image{ID: id, Element: el.ID, Alt: [2]int{a0, a1}}
+			im := Image{ID: id, Element: el.ID, Alt: [2]int{a0, a1}, AltUTF16: [2]int{d.UTF16(a0), d.UTF16(a1)}}
 			if meta := d.info[n]; meta != nil && meta.image != nil {
 				im.Width, im.Height = meta.image.width, meta.image.height
+				im.Background = meta.image.background
 			}
 			d.sm.imgs = append(d.sm.imgs, im)
 			return ast.WalkContinue, nil

@@ -21,8 +21,14 @@ import (
 
 // TextEdit replaces src[Start:End] with Text. An insertion has Start == End.
 type TextEdit struct {
-	Start, End int
-	Text       string
+	Start int    `json:"start"`
+	End   int    `json:"end"`
+	Text  string `json:"text"`
+	// StartUTF16 and EndUTF16 are Start and End in UTF-16 code units of the
+	// source, for JavaScript hosts. Plan in the editor package fills them; Apply
+	// and Inverse ignore them, and Inverse does not fill them.
+	StartUTF16 int `json:"startUtf16"`
+	EndUTF16   int `json:"endUtf16"`
 }
 
 // Errors returned by Plan and Apply.
@@ -39,6 +45,9 @@ var (
 	ErrLocked = errors.New("edit: the element is locked (templated or normalised)")
 	// ErrBadSize: a size that is not a finite number in range.
 	ErrBadSize = errors.New("edit: size out of range")
+	// ErrUnsupported: a size the renderer would ignore for this image (a
+	// percentage on an inline image: only a background image takes one).
+	ErrUnsupported = errors.New("edit: the renderer ignores this size on this image")
 	// ErrUnsafe: the text edit would not read back as the gesture asked (the
 	// context of the image changes how its alternative text is read).
 	ErrUnsafe = errors.New("edit: the edit does not read back as asked")

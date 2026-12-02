@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"unicode/utf16"
 )
 
 func spanDeck(t testing.TB, src string, o Options) *Deck {
@@ -121,7 +122,7 @@ func FuzzSpanMapPointsAtItsElement(f *testing.F) {
 			if strings.HasPrefix(text, "---") || strings.HasPrefix(strings.TrimLeft(text, " "), "<!--") {
 				continue // front matter / directive comments change meaning alone
 			}
-			if e.Kind == "Table" || hasDelimiterRow(text) {
+			if e.Kind == ElemTable || hasDelimiterRow(text) {
 				// A table is cut from the paragraph that held its header
 				// row, so its first line meant something else on its own
 				// (a list marker, say): the table's meaning is contextual.
@@ -193,8 +194,76 @@ func TestElementSpansAreTheBlocksSource(t *testing.T) {
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("got %q want %q", got, want)
 	}
-	if els[2].Slide != 1 || els[2].ID != "s1.b0" || els[2].Kind != "List" {
+	if els[2].Slide != 1 || els[2].ID != "s1.b0" || els[2].Kind != ElemList {
 		t.Fatalf("element %+v", els[2])
+	}
+}
+
+// The kind is a vocabulary of ours, not the names of the parser's nodes.
+func TestElementKindVocabulary(t *testing.T) {
+	src := "---\ntheme: default\n---\n\n# H\n\npara\n\n- a\n\n```go\nx\n```\n\n    indented\n\n> q\n\n<div>h</div>\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n$$\nx\n$$\n"
+	var got []string
+	for _, e := range checkSpans(t, src, Options{}) {
+		got = append(got, string(e.Kind))
+	}
+	want := []string{"heading", "paragraph", "list", "code", "code", "quote", "html", "table"}
+	if len(got) < len(want) || strings.Join(got[:len(want)], " ") != strings.Join(want, " ") {
+		t.Fatalf("kinds %v, want %v first", got, want)
+	}
+	for _, k := range got {
+		switch ElemKind(k) {
+		case ElemHeading, ElemParagraph, ElemList, ElemCode, ElemQuote, ElemHTML, ElemTable, ElemMath, ElemOther:
+		default:
+			t.Errorf("kind %q is outside the vocabulary", k)
+		}
+	}
+}
+
+// Offsets in UTF-16 code units count an astral character twice, and agree with
+// the byte offsets for ASCII.
+func TestUTF16Offsets(t *testing.T) {
+	src := "---\ntheme: default\n---\n\n# café \U0001F600\n\n![a \U0001F600 w:5](x.png)\n"
+	d, err := Parse([]byte(src), Options{SpanMap: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u16 := func(off int) int { return len(utf16.Encode([]rune(src[:off]))) }
+	for _, e := range d.Elements() {
+		if e.SpanUTF16 != [2]int{u16(e.Span[0]), u16(e.Span[1])} {
+			t.Errorf("%s: %v for %v", e.ID, e.SpanUTF16, e.Span)
+		}
+	}
+	ims := d.Images()
+	if len(ims) != 1 {
+		t.Fatalf("%d images", len(ims))
+	}
+	if ims[0].AltUTF16 != [2]int{u16(ims[0].Alt[0]), u16(ims[0].Alt[1])} || ims[0].AltUTF16 == ims[0].Alt {
+		t.Errorf("alt %v %v", ims[0].Alt, ims[0].AltUTF16)
+	}
+	if d.UTF16(len(src)) != len(utf16.Encode([]rune(src))) {
+		t.Errorf("end %d", d.UTF16(len(src)))
+	}
+}
+
+// Without a span map the offsets are returned as given; for ASCII text the
+// conversion builds no table and allocates nothing.
+func TestUTF16WithoutTableOrMap(t *testing.T) {
+	d, err := Parse([]byte("# plain\n"), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := d.UTF16(5); got != 5 {
+		t.Errorf("no span map: %d", got)
+	}
+	a := spanDeck(t, "# plain\n\ntext\n", Options{})
+	if got := a.UTF16(5); got != 5 {
+		t.Errorf("ascii: %d", got)
+	}
+	if n := testing.AllocsPerRun(20, func() { _ = a.UTF16(7) }); n != 0 {
+		t.Errorf("ascii UTF16 allocates %v", n)
+	}
+	if a.sm.u16 != nil {
+		t.Error("an ASCII file got a table")
 	}
 }
 

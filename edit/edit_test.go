@@ -49,7 +49,7 @@ func TestResizeTable(t *testing.T) {
 		{"keeps the long key and its unit", "![width:400px](a.png)", "s0.b0.i0", px(500), nil, "![width:500px](a.png)"},
 		{"unit-less stays unit-less", "![w:400](a.png)", "s0.b0.i0", px(500), nil, "![w:500](a.png)"},
 		{"last keyword wins", "![w:1 w:2](a.png)", "s0.b0.i0", px(9), nil, "![w:1 w:9](a.png)"},
-		{"percent", "![](a.png)", "s0.b0.i0", pct(50), nil, "![w:50%](a.png)"},
+		{"percent on a background", "![bg](a.png)", "s0.b0.i0", pct(50), nil, "![bg w:50%](a.png)"},
 		{"from percent to px", "![w:50%](a.png)", "s0.b0.i0", px(300), nil, "![w:300](a.png)"},
 		{"from em to px", "![w:2em](a.png)", "s0.b0.i0", px(300), nil, "![w:300](a.png)"},
 		{"from auto", "![h:auto](a.png)", "s0.b0.i0", nil, px(80), "![h:80](a.png)"},
@@ -74,9 +74,79 @@ func TestResizeTable(t *testing.T) {
 	}
 }
 
+// The inline form that fails to parse falls back to a shortcut reference: the
+// image then is not the one the plan was made for. Each of these was planned as
+// an insertion and read back as no image at all.
+func TestPlanRefusesInlineFormThatFallsBack(t *testing.T) {
+	for _, src := range []string{
+		"![pic](a b)\n\n[pic]: a.png\n",
+		"![w:100](a b)\n\n[w:100]: a.png\n",
+		"![w:100](x\n\n[w:100]: a.png\n",
+	} {
+		d := parse(t, src)
+		ims := d.Images()
+		if len(ims) == 0 {
+			continue // no image to plan for: nothing to go wrong
+		}
+		es, err := Plan(src, d, Resize{Image: ims[0].ID, Width: px(200)})
+		if err != nil {
+			continue
+		}
+		out, _ := Apply(src, es)
+		if d2 := parse(t, out); len(d2.Images()) != len(ims) {
+			t.Errorf("%q: %d images -> %d after %q", src, len(ims), len(d2.Images()), out)
+		}
+	}
+}
+
+// plainLabel skips verification: true for plain words, false for anything that
+// could open or close a construct, and for a reference image.
+func TestPlainLabel(t *testing.T) {
+	for _, c := range []struct {
+		src  string
+		want bool
+	}{
+		{"![w:100 a-b 1.5](a.png)", true},
+		{"![w:100 *x*](a.png)", false},
+		{"![w:100 `x`](a.png)", false},
+		{"![w:100 x\ty](a.png)", false},
+		{"![bg w:50% x](a.png)", true},
+		{"![w:100][r]\n\n[r]: a.png\n", false},
+		{"![w:100](a b)\n\n[w:100]: a.png\n", false},
+		{"![w:100](x\n", false},
+		{"![w:100](a.png \"t\")\n", false},
+		{"![w:100]()\n", false},
+	} {
+		d := parse(t, c.src)
+		if len(d.Images()) == 0 {
+			if c.want {
+				t.Errorf("%q: no image", c.src)
+			}
+			continue
+		}
+		img := d.Images()[0]
+		a0, a1 := img.Alt[0], img.Alt[1]
+		if got := plainLabel(c.src, a0, a1, words(c.src, a0, a1)); got != c.want {
+			t.Errorf("%q: %v, want %v", c.src, got, c.want)
+		}
+	}
+}
+
+func TestResizeInlinePercentRefused(t *testing.T) {
+	for _, src := range []string{"![](a.png)", "![w:40%](a.png)", "![x *y*](a.png)"} {
+		if _, es, err := resize(t, src, "s0.b0.i0", pct(50), nil); !errors.Is(err, ErrUnsupported) || len(es) != 0 {
+			t.Errorf("%q: %v %v, want ErrUnsupported", src, es, err)
+		}
+	}
+	// the percentage it already has is no change, so nothing is refused
+	if _, es, err := resize(t, "![w:50%](a.png)", "s0.b0.i0", pct(50), nil); err != nil || len(es) != 0 {
+		t.Errorf("same percent: %v %v, want an empty plan", es, err)
+	}
+}
+
 func TestResizeNoOpWritesNothing(t *testing.T) {
 	for _, src := range []string{
-		"![w:400](a.png)", "![width:400px](a.png)", "![w:400px h:300](a.png)", "![w:50%](a.png)",
+		"![w:400](a.png)", "![width:400px](a.png)", "![w:400px h:300](a.png)", "![bg w:50%](a.png)",
 	} {
 		w := px(400)
 		if strings.Contains(src, "%") {
@@ -175,11 +245,11 @@ func TestApplyAndInverseValidate(t *testing.T) {
 			t.Errorf("Inverse %v: %v", es, err)
 		}
 	}
-	got, err := Apply("abcd", []TextEdit{{1, 1, "X"}, {1, 1, "Y"}, {2, 4, ""}})
+	got, err := Apply("abcd", []TextEdit{{Start: 1, End: 1, Text: "X"}, {Start: 1, End: 1, Text: "Y"}, {Start: 2, End: 4}})
 	if err != nil || got != "aXYb" {
 		t.Errorf("got %q %v", got, err)
 	}
-	inv, _ := Inverse("abcd", []TextEdit{{1, 1, "X"}, {1, 1, "Y"}, {2, 4, ""}})
+	inv, _ := Inverse("abcd", []TextEdit{{Start: 1, End: 1, Text: "X"}, {Start: 1, End: 1, Text: "Y"}, {Start: 2, End: 4}})
 	if back, _ := Apply(got, inv); back != "abcd" {
 		t.Errorf("inverse gave %q", back)
 	}
@@ -279,10 +349,24 @@ func FuzzGestureIsLocal(f *testing.F) {
 // the asked size on the asked axes, and every other image size as before.
 func FuzzGestureDoesWhatItSays(f *testing.F) {
 	addSeeds(f)
+	f.Add("![pic](a b)\n", uint8(0), 200.0, 0.0, uint8(5), uint8(0))
+	f.Add("![w:100](x\n", uint8(0), 200.0, 0.0, uint8(5), uint8(0))
 	f.Fuzz(func(t *testing.T, src string, pick uint8, w, h float64, mask, unit uint8) {
 		d, err := deck.Parse([]byte(src), opts())
 		if err != nil {
 			return
+		}
+		if mask&4 != 0 {
+			// a reference definition named like each label: an inline form that
+			// fails to parse falls back to a shortcut reference to it
+			for _, im := range d.Images() {
+				if a0, a1 := im.Alt[0], im.Alt[1]; a0 <= a1 && a1 <= len(src) && !strings.ContainsAny(src[a0:a1], "[]\n") {
+					src += "\n[" + src[a0:a1] + "]: a.png\n"
+				}
+			}
+			if d, err = deck.Parse([]byte(src), opts()); err != nil {
+				return
+			}
 		}
 		img, op, ok := gesture(d, pick, w, h, mask, unit)
 		if !ok {

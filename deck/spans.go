@@ -4,14 +4,103 @@ import (
 	"bytes"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/yuin/goldmark/v2/ast"
 )
 
-// ElemKind names what an Element is: the goldmark kind of a top-level block
-// ("Heading", "Paragraph", "List", "CodeBlock", "Blockquote", "HTMLBlock",
-// "Table", "MathBlock"...).
+// ElemKind names what an Element is, in a vocabulary of our own that does not
+// move with the Markdown parser: ElemHeading "heading", ElemParagraph
+// "paragraph", ElemList "list", ElemCode "code" (indented or fenced),
+// ElemQuote "quote", ElemHTML "html", ElemTable "table", ElemMath "math", and
+// ElemOther "other" for anything else.
 type ElemKind string
+
+// The kinds of an Element: part of the JSON contract.
+const (
+	ElemHeading   ElemKind = "heading"
+	ElemParagraph ElemKind = "paragraph"
+	ElemList      ElemKind = "list"
+	ElemCode      ElemKind = "code"
+	ElemQuote     ElemKind = "quote"
+	ElemHTML      ElemKind = "html"
+	ElemTable     ElemKind = "table"
+	ElemMath      ElemKind = "math"
+	ElemOther     ElemKind = "other"
+)
+
+// elemKind maps the parser's name of a node kind to ours.
+func elemKind(parser string) ElemKind {
+	switch parser {
+	case "Heading":
+		return ElemHeading
+	case "Paragraph", "TextBlock":
+		return ElemParagraph
+	case "List":
+		return ElemList
+	case "CodeBlock", "FencedCodeBlock":
+		return ElemCode
+	case "Blockquote":
+		return ElemQuote
+	case "HTMLBlock":
+		return ElemHTML
+	case "Table":
+		return ElemTable
+	case "MathBlock":
+		return ElemMath
+	}
+	return ElemOther
+}
+
+// UTF16 converts a byte offset of the file given to Parse (as Element.Span,
+// Image.Alt and an edit's offsets are) to an offset in UTF-16 code units, which
+// is how JavaScript and VS Code count. An offset inside a character gives the
+// offset after it. Without Options.SpanMap it returns off unchanged.
+func (d *Deck) UTF16(off int) int {
+	if d.sm == nil {
+		return off
+	}
+	if !d.sm.u16done {
+		d.sm.u16done = true
+		d.sm.u16 = utf16Table(d.sm.src)
+	}
+	if d.sm.u16 == nil {
+		return off
+	}
+	return d.sm.u16[max(0, min(off, len(d.sm.u16)-1))]
+}
+
+// utf16Table maps each byte offset of s (and len(s)) to UTF-16 units, nil when
+// s is ASCII, where they are the same.
+func utf16Table(s string) []int {
+	ascii := true
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			ascii = false
+			break
+		}
+	}
+	if ascii {
+		return nil
+	}
+	t := make([]int, len(s)+1)
+	u := 0
+	for i := 0; i < len(s); {
+		r, n := utf8.DecodeRuneInString(s[i:])
+		w := 1
+		if r >= 0x10000 {
+			w = 2
+		}
+		t[i] = u
+		u += w
+		for k := 1; k < n; k++ {
+			t[i+k] = u
+		}
+		i += n
+	}
+	t[len(s)] = u
+	return t
+}
 
 // LockReason says why an Element has no editable span in the deck file.
 type LockReason string
@@ -33,19 +122,22 @@ const (
 // written in the deck file.
 type Element struct {
 	// ID is stable within one parse: "s<slide>.b<block>".
-	ID    string
-	Kind  ElemKind
-	Slide int
+	ID    string   `json:"id"`
+	Kind  ElemKind `json:"kind"`
+	Slide int      `json:"slide"`
 	// Block is the index of the block in its slide.
-	Block int
+	Block int `json:"block"`
 	// Span is the half-open byte range [start,end) of the FILE (the bytes
 	// given to Parse, front matter and CRLF included) holding the block: from
 	// the start of its first line to the end of its last non-blank line, no
 	// line break included. Link reference definitions that follow the block
 	// without a block between are part of it. Span is {0,0} when Lock is set.
-	Span [2]int
+	// Span counts bytes; SpanUTF16 is the same range in UTF-16 code units,
+	// for JavaScript hosts (see Deck.UTF16). The two are equal in ASCII.
+	Span      [2]int `json:"span"`
+	SpanUTF16 [2]int `json:"spanUtf16"`
 	// Lock is Unlocked for an element that is literal text of the file.
-	Lock LockReason
+	Lock LockReason `json:"lock,omitempty"`
 }
 
 // Elements returns the top-level blocks of every slide with their byte spans
@@ -83,6 +175,9 @@ type spanState struct {
 
 	imgDone bool
 	imgs    []Image
+
+	u16done bool
+	u16     []int // see UTF16
 }
 
 // elemMeta ties an unlocked element to its node and to where its text sits in
@@ -193,7 +288,7 @@ func (d *Deck) buildElements() []Element {
 		if si >= len(d.Slides) {
 			break
 		}
-		el := Element{Kind: ElemKind(n.Kind().String()), Slide: si, Block: bi}
+		el := Element{Kind: elemKind(n.Kind().String()), Slide: si, Block: bi}
 		el.ID = "s" + strconv.Itoa(si) + ".b" + strconv.Itoa(bi)
 		bi++
 		a := starts[i]
@@ -253,6 +348,7 @@ func (d *Deck) buildElements() []Element {
 			}
 		}
 		el.Span = [2]int{os, oe}
+		el.SpanUTF16 = [2]int{d.UTF16(os), d.UTF16(oe)}
 		sm.meta = append(sm.meta, elemMeta{elem: len(out), node: n, bodyStart: a, normStart: ns, normEnd: ne})
 		out = append(out, el)
 	}

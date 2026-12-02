@@ -1,7 +1,6 @@
 package edit
 
 import (
-	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -16,8 +15,10 @@ const (
 	// Px is a length in CSS pixels, the default.
 	Px Unit = "px"
 	// Pct is a percentage. The syntax (w:50%) is Marpit's and the deck reads
-	// it; the renderer applies it to background images, and leaves an inline
-	// image's width alone (inlineStyle in the deck package).
+	// it; the renderer applies it to background images only, and leaves an
+	// inline image alone (inlineStyle in the deck package, as Marpit does:
+	// the oracle test holds it). A Resize in Pct of an inline image is
+	// therefore refused with ErrUnsupported, not written and ignored.
 	Pct Unit = "%"
 )
 
@@ -147,6 +148,9 @@ func (r Resize) plan(src string, d *deck.Deck) ([]TextEdit, error) {
 		if ax.have == read {
 			continue // no-op for this axis: nothing is written
 		}
+		if ax.dim.Unit == Pct && !img.Background {
+			return nil, ErrUnsupported
+		}
 		// The last keyword of the axis is the one that counts.
 		var tok *word
 		var raw string
@@ -182,16 +186,63 @@ func (r Resize) plan(src string, d *deck.Deck) ([]TextEdit, error) {
 			edits[j], edits[j-1] = edits[j-1], edits[j]
 		}
 	}
-	if err := verify(src, el, img, edits, want); err != nil {
-		return nil, err
+	// An alternative text made only of plain words cannot change how its
+	// image, or any other construct, parses when a size word is edited, so
+	// the two verification parses are for the other texts only.
+	if !plainLabel(src, a0, a1, ws) {
+		if err := verify(src, d.VerifyOptions(), el, img, edits, want); err != nil {
+			return nil, err
+		}
 	}
 	return edits, nil
+}
+
+// plainLabel reports whether the label src[a0:a1] holds nothing but size
+// keywords and words of letters, digits, '.', '%' and '-', and its image is
+// an inline one whose destination is certain to parse: ']' then '(', a
+// non-empty run of characters that are not spaces, parentheses, '<', '>' or
+// backslashes, then ')'. A "](" alone proves nothing: an inline form that
+// fails to parse falls back to a shortcut reference, and the image is another
+// one. Such a label has no character that opens or closes a construct, so an
+// edit of a size word reads back as asked by construction.
+// TestPlanRefusesInlineFormThatFallsBack holds the fallback cases, and
+// FuzzGestureDoesWhatItSays asserts the whole on arbitrary text with
+// reference definitions added (mask bit 4), with this shortcut in place.
+func plainLabel(src string, a0, a1 int, ws []word) bool {
+	if a1+1 >= len(src) || src[a1+1] != '(' {
+		return false
+	}
+	j := a1 + 2
+	for j < len(src) && src[j] > ' ' && src[j] < 0x7f && !strings.ContainsRune("()<>\\", rune(src[j])) {
+		j++
+	}
+	if j == a1+2 || j >= len(src) || src[j] != ')' {
+		return false
+	}
+	for i := a0; i < a1; i++ {
+		if isSpace(src[i]) && src[i] != ' ' {
+			return false
+		}
+	}
+	for _, w := range ws {
+		t := src[w.start:w.end]
+		if _, _, _, ok := deck.SizeWord(t); ok {
+			continue
+		}
+		for j := 0; j < len(t); j++ {
+			c := t[j]
+			if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.' || c == '%' || c == '-') {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // verify parses the element's own text before and after the edit, alone, and
 // checks that the image reads as asked and nothing else about the images
 // changed. It refuses (ErrUnsafe) what would not read back.
-func verify(src string, el deck.Element, img *deck.Image, edits []TextEdit, want map[byte]string) error {
+func verify(src string, po deck.Options, el deck.Element, img *deck.Image, edits []TextEdit, want map[byte]string) error {
 	base := el.Span[0]
 	before := src[base:el.Span[1]]
 	shifted := make([]TextEdit, len(edits))
@@ -202,14 +253,10 @@ func verify(src string, el deck.Element, img *deck.Image, edits []TextEdit, want
 	if err != nil {
 		return err
 	}
-	o, err := images(before)
-	if err != nil {
-		return fmt.Errorf("%w: the element does not parse: %v", ErrUnsafe, err)
-	}
-	n, err := images(after)
-	if err != nil {
-		return fmt.Errorf("%w: the edited element does not parse: %v", ErrUnsafe, err)
-	}
+	// A text that does not parse has no images, and compare refuses it with a
+	// fixed error: what the parser said may quote the text, and is dropped.
+	o, _ := images(before, po)
+	n, _ := images(after, po)
 	return compare(o, n, img.Alt[0]-base, img.Width, img.Height, want)
 }
 
@@ -251,8 +298,8 @@ func compare(o, n []deck.Image, alt int, w, h string, want map[byte]string) erro
 	return nil
 }
 
-func images(text string) ([]deck.Image, error) {
-	d, err := deck.Parse([]byte(text), deck.Options{SpanMap: true})
+func images(text string, po deck.Options) ([]deck.Image, error) {
+	d, err := deck.Parse([]byte(text), po)
 	if err != nil {
 		return nil, err
 	}

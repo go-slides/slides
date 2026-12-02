@@ -11,7 +11,9 @@
 package editor
 
 import (
+	"hash/fnv"
 	"html"
+	"io"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -78,6 +80,7 @@ func (r Request) config(m *vfs.Map) (slides.Config, error) {
 	cfg.RenderCache = renderCacheFor(r.Path)
 	// The preview syncs its scrolling with the editor by source line.
 	cfg.Parse.LineMap = true
+	cfg.Parse.SpanMap = true // Result.Elements, and what Plan edits
 	cfg.SourceLines = true
 	if r.HTML {
 		cfg.HTML = deck.HTMLAll
@@ -105,6 +108,27 @@ type Result struct {
 	Diagnostics []Diagnostic `json:"diagnostics"`
 	// Missing are the files the build wanted and the request did not hold.
 	Missing []string `json:"missing"`
+	// Elements are the deck's top-level blocks with where each is written in
+	// Source (byte offsets of the request's text), and Images its inline
+	// images with where their alternative text is. Their ids ("s<slide>.b<n>",
+	// "s<slide>.b<n>.i<k>") are what Plan takes. They are those of this
+	// Source only: a gesture is planned against the text it was read from.
+	// An element a template produced is listed with Lock set and no span.
+	Elements []deck.Element `json:"elements"`
+	Images   []deck.Image   `json:"images"`
+	// Digest identifies the Source the ids above were read from (see Digest).
+	// A Gesture carries it back, and Plan refuses one whose digest is not the
+	// digest of the Source it is given.
+	Digest string `json:"digest"`
+}
+
+// Digest is the length and the FNV-1a 64-bit hash of source, as text. It binds
+// a Gesture to the text its ids were read from: not a defence against a
+// forger, a check that the host did not mix two versions of the deck.
+func Digest(source string) string {
+	h := fnv.New64a()
+	_, _ = io.WriteString(h, source)
+	return strconv.Itoa(len(source)) + "-" + strconv.FormatUint(h.Sum64(), 16)
 }
 
 // PreviewCSS lays the slides out in the editor's preview: one under the
@@ -116,7 +140,7 @@ const PreviewCSS = `#go-slides-preview{margin:0 auto}` +
 // Render builds the deck's preview.
 func Render(r Request) Result {
 	m := r.fs()
-	res := Result{Diagnostics: []Diagnostic{}}
+	res := Result{Diagnostics: []Diagnostic{}, Elements: []deck.Element{}, Images: []deck.Image{}, Digest: Digest(r.Source)}
 	cfg, err := r.config(m)
 	if err != nil {
 		res.Diagnostics = Diagnose(err, r.Path, r.Source)
@@ -158,6 +182,10 @@ func Render(r Request) Result {
 	res.HTML = sb.String()
 	res.Head = res.HTML[:head]
 	res.Slides = len(b.Slides)
+	if els := b.Deck.Elements(); els != nil {
+		res.Elements = els
+		res.Images = append(res.Images, b.Deck.Images()...)
+	}
 	return res
 }
 
