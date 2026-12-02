@@ -145,6 +145,14 @@ func Digest(r Request) string {
 // digestOf is Digest for a deck already parsed (nil when the parse failed:
 // the layout is then empty, as it is in a Render that failed).
 func digestOf(r Request, d *deck.Deck) string {
+	return digestWith(r, inputsHash(r), d)
+}
+
+// inputsHash is the part of the digest that is read from the request alone:
+// its Source, Path, NoConfig, files and directories. Render computes it once
+// and finishes it twice (for a failure, for a success), so that a request with
+// large files is not hashed twice.
+func inputsHash(r Request) hasher {
 	h := newHasher()
 	h.field(r.Source)
 	h.field(r.Path)
@@ -163,6 +171,13 @@ func digestOf(r Request, d *deck.Deck) string {
 			h.field(n)
 		}
 	}
+	return *h
+}
+
+// digestWith finishes an inputsHash with the layout of the parsed deck d (nil
+// when the parse failed).
+func digestWith(r Request, in hasher, d *deck.Deck) string {
+	h := &in
 	if d != nil {
 		h.field("e")
 		for _, e := range d.Elements() {
@@ -236,7 +251,8 @@ const PreviewCSS = `#go-slides-preview{margin:0 auto}` +
 func Render(r Request) Result {
 	m := r.fs()
 	res := Result{Diagnostics: []Diagnostic{}, Elements: []deck.Element{}, Images: []deck.Image{}}
-	res.Digest = digestOf(r, nil)
+	in := inputsHash(r)
+	res.Digest = digestWith(r, in, nil)
 	cfg, err := r.config(m)
 	if err != nil {
 		res.Diagnostics = Diagnose(err, r.Path, r.Source)
@@ -282,7 +298,7 @@ func Render(r Request) Result {
 		res.Elements = els
 		res.Images = append(res.Images, b.Deck.Images()...)
 	}
-	res.Digest = digestOf(r, b.Deck)
+	res.Digest = digestWith(r, in, b.Deck)
 	return res
 }
 
