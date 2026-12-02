@@ -182,7 +182,6 @@ func digestOf(r Request, d *deck.Deck) string {
 			h.num(im.Alt[1])
 			h.field(im.Width)
 			h.field(im.Height)
-			h.num(btoi(im.Background))
 		}
 	}
 	return strconv.Itoa(len(r.Source)) + "-" + strconv.FormatUint(uint64(*h), 16)

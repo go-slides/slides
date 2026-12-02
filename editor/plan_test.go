@@ -154,6 +154,15 @@ func TestDigestFollowsTheLayoutNotOnlyTheInputs(t *testing.T) {
 // hashInputs is the digest of the request's inputs alone, without a parse.
 func hashInputs(r Request) string { return digestOf(r, nil) }
 
+func TestDigestInputsSeeNoConfig(t *testing.T) {
+	r := req(planDeck, nil)
+	n := r
+	n.NoConfig = true
+	if hashInputs(r) == hashInputs(n) {
+		t.Error("NoConfig does not change the inputs' digest")
+	}
+}
+
 // Hashing a file does not copy it.
 func TestDigestDoesNotCopyFiles(t *testing.T) {
 	big := strings.Repeat("x", 4<<20)
