@@ -64,6 +64,17 @@ var planCodes = []struct {
 	{edit.ErrBadEdit, "stale"},
 }
 
+// parseDeck parses the request's deck with a span map, as Render's build does.
+func parseDeck(r Request) (*deck.Deck, error) {
+	cfg, err := r.config(r.fs())
+	if err != nil {
+		return nil, err
+	}
+	po := cfg.Parse
+	po.NoEmoji = po.NoEmoji || cfg.NoEmoji
+	return deck.Parse([]byte(r.Source), po)
+}
+
 // Plan turns a gesture into the text edit that makes it, for the Source of
 // the request (the text the gesture's ids were read from). It parses the deck
 // once and renders nothing. The editor applies the edits as it applies a
@@ -76,9 +87,6 @@ func Plan(r Request, g Gesture) PlanResult {
 	}
 	if g.Op != "resize" {
 		return fail("bad-request", errBadRequest)
-	}
-	if g.Digest != Digest(r) {
-		return fail("stale", ErrStale.Error())
 	}
 	op := edit.Resize{Image: g.ID}
 	for _, a := range []struct {
@@ -94,18 +102,15 @@ func Plan(r Request, g Gesture) PlanResult {
 		}
 		*a.dst = &edit.Dim{Value: a.s.Value, Unit: u}
 	}
-	m := r.fs()
-	cfg, err := r.config(m)
+	d, err := parseDeck(r)
 	if err != nil {
 		res.Diagnostics = Diagnose(err, r.Path, r.Source)
 		return fail("parse", errParse)
 	}
-	po := cfg.Parse
-	po.NoEmoji = po.NoEmoji || cfg.NoEmoji
-	d, err := deck.Parse([]byte(r.Source), po)
-	if err != nil {
-		res.Diagnostics = Diagnose(err, r.Path, r.Source)
-		return fail("parse", errParse)
+	// The ids are checked against the layout this parse gives, not only against
+	// the inputs: a template can move them with what it reads outside the request.
+	if g.Digest != digestOf(r, d) {
+		return fail("stale", ErrStale.Error())
 	}
 	edits, err := edit.Plan(r.Source, d, op)
 	if err != nil {

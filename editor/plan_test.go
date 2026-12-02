@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -116,10 +117,66 @@ func TestDigestCoversWhatTheIdsAreMadeFrom(t *testing.T) {
 		t.Error("Lang and HTML must not change the digest")
 	}
 	// a gesture read against one project file is stale against another
-	r = req(planDeck, map[string]string{path("slides.hcl"): "a = 2\n"})
-	g := Gesture{Op: "resize", ID: "s0.b1.i0", Width: &Size{Value: 5}, Digest: Digest(req(planDeck, map[string]string{path("slides.hcl"): "a = 1\n"}))}
+	r = req(planDeck, map[string]string{path("slides.hcl"): "lang = \"fr\"\n"})
+	g := Gesture{Op: "resize", ID: "s0.b1.i0", Width: &Size{Value: 5}, Digest: Digest(req(planDeck, map[string]string{path("slides.hcl"): "lang = \"en\"\n"}))}
 	if p := Plan(r, g); p.Code != "stale" {
 		t.Errorf("%+v", p)
+	}
+}
+
+// A template can move the ids with what it reads outside the request (env,
+// now): the digest follows the layout, so the gesture is stale, and the image
+// the user dragged is not the one rewritten.
+func TestDigestFollowsTheLayoutNotOnlyTheInputs(t *testing.T) {
+	src := "---\nslides: true\n---\n\n{{ if env \"REV137\" }}\n# extra\n\n{{ end }}\n![w:1](a.png)\n\n![w:2](b.png)\n"
+	r := Render(req(src, nil))
+	if len(r.Images) != 2 || r.Images[1].ID != "s0.b1.i0" {
+		t.Fatalf("images %+v diagnostics %+v", r.Images, r.Diagnostics)
+	}
+	if got := Digest(req(src, nil)); got != r.Digest {
+		t.Fatalf("Digest %q, Result.Digest %q", got, r.Digest)
+	}
+	t.Setenv("REV137", "1")
+	r2 := Render(req(src, nil))
+	if r2.Images[0].ID != "s0.b1.i0" || r2.Digest == r.Digest {
+		t.Fatalf("ids %+v, digests %q %q", r2.Images, r.Digest, r2.Digest)
+	}
+	g := Gesture{Op: "resize", ID: "s0.b1.i0", Digest: r.Digest, Width: &Size{Value: 9}}
+	if p := Plan(req(src, nil), g); p.Code != "stale" || len(p.Edits) != 0 {
+		t.Fatalf("%+v", p)
+	}
+	g.Digest = r2.Digest
+	if p := Plan(req(src, nil), g); p.Error != "" || len(p.Edits) == 0 {
+		t.Fatalf("fresh: %+v", p)
+	}
+}
+
+// hashInputs is the digest of the request's inputs alone, without a parse.
+func hashInputs(r Request) string { return digestOf(r, nil) }
+
+// Hashing a file does not copy it.
+func TestDigestDoesNotCopyFiles(t *testing.T) {
+	big := strings.Repeat("x", 4<<20)
+	r := req(planDeck, map[string]string{path("big.bin"): big})
+	small := req(planDeck, map[string]string{path("big.bin"): "x"})
+	diff := testing.AllocsPerRun(5, func() { hashInputs(r) }) - testing.AllocsPerRun(5, func() { hashInputs(small) })
+	if diff != 0 {
+		t.Errorf("a 4 MiB file costs %v more allocations", diff)
+	}
+	var m1, m2 runtime.MemStats
+	runtime.ReadMemStats(&m1)
+	hashInputs(r)
+	runtime.ReadMemStats(&m2)
+	if got := m2.TotalAlloc - m1.TotalAlloc; got > 1<<20 {
+		t.Errorf("hashing a 4 MiB file allocated %d bytes", got)
+	}
+}
+
+func BenchmarkDigestInputs(b *testing.B) {
+	r := req(planDeck, map[string]string{path("big.bin"): strings.Repeat("x", 4<<20)})
+	b.ReportAllocs()
+	for b.Loop() {
+		hashInputs(r)
 	}
 }
 
