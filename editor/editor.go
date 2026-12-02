@@ -11,10 +11,10 @@
 package editor
 
 import (
-	"hash/fnv"
 	"html"
-	"io"
+	"maps"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -122,13 +122,108 @@ type Result struct {
 	Digest string `json:"digest"`
 }
 
-// Digest is the length and the FNV-1a 64-bit hash of source, as text. It binds
-// a Gesture to the text its ids were read from: not a defence against a
-// forger, a check that the host did not mix two versions of the deck.
-func Digest(source string) string {
-	h := fnv.New64a()
-	_, _ = io.WriteString(h, source)
-	return strconv.Itoa(len(source)) + "-" + strconv.FormatUint(h.Sum64(), 16)
+// Digest is the length of the request's Source and the FNV-1a 64-bit hash of
+// what the ids are, and of what they are made from. What they are: the layout
+// the deck parses to, each element's id, kind, lock and span, and each image's
+// id, alternative-text span and sizes. What they are made from, as text: the
+// Source, its Path, NoConfig, and every file and directory listing of the
+// request. The layout is the part that cannot be enumerated: a template can
+// add or remove a block according to what it reads outside the request (the
+// environment, the clock), and every id after it moves. Whatever the cause, a
+// different layout is a different digest, so a gesture planned against another
+// version is refused as stale. It binds a Gesture to what its ids were read
+// from: not a defence against a forger, a check that the host did not mix two
+// versions. Lang and HTML do not shift ids and are not part of it.
+//
+// Digest parses the deck as Plan does; Result.Digest is the same value, read
+// from the deck Render already holds.
+func Digest(r Request) string {
+	d, _ := parseDeck(r)
+	return digestOf(r, d)
+}
+
+// digestOf is Digest for a deck already parsed (nil when the parse failed:
+// the layout is then empty, as it is in a Render that failed).
+func digestOf(r Request, d *deck.Deck) string {
+	h := newHasher()
+	h.field(r.Source)
+	h.field(r.Path)
+	h.num(btoi(r.NoConfig))
+	for _, k := range slices.Sorted(maps.Keys(r.Files)) {
+		h.field("f")
+		h.field(k)
+		h.field(r.Files[k])
+	}
+	for _, k := range slices.Sorted(maps.Keys(r.Dirs)) {
+		h.field("d")
+		h.field(k)
+		names := slices.Sorted(slices.Values(r.Dirs[k]))
+		h.num(len(names))
+		for _, n := range names {
+			h.field(n)
+		}
+	}
+	if d != nil {
+		h.field("e")
+		for _, e := range d.Elements() {
+			h.field(e.ID)
+			h.field(string(e.Kind))
+			h.field(string(e.Lock))
+			h.num(e.Slide)
+			h.num(e.Block)
+			h.num(e.Span[0])
+			h.num(e.Span[1])
+		}
+		h.field("i")
+		for _, im := range d.Images() {
+			h.field(im.ID)
+			h.field(im.Element)
+			h.num(im.Alt[0])
+			h.num(im.Alt[1])
+			h.field(im.Width)
+			h.field(im.Height)
+		}
+	}
+	return strconv.Itoa(len(r.Source)) + "-" + strconv.FormatUint(uint64(*h), 16)
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// hasher is FNV-1a 64 over strings, without copying them: hash/fnv takes
+// bytes, and a 64 MiB file would be copied once to be hashed.
+type hasher uint64
+
+func newHasher() *hasher { h := hasher(14695981039346656037); return &h }
+
+func (h *hasher) str(s string) {
+	v := uint64(*h)
+	for i := 0; i < len(s); i++ {
+		v ^= uint64(s[i])
+		v *= 1099511628211
+	}
+	*h = hasher(v)
+}
+
+// num hashes n as eight bytes.
+func (h *hasher) num(n int) {
+	v := uint64(*h)
+	for i := 0; i < 8; i++ {
+		v ^= uint64(byte(uint64(n) >> (8 * i)))
+		v *= 1099511628211
+	}
+	*h = hasher(v)
+}
+
+// field hashes s with its length in front, so that two fields cannot run
+// together into another pair.
+func (h *hasher) field(s string) {
+	h.num(len(s))
+	h.str(s)
 }
 
 // PreviewCSS lays the slides out in the editor's preview: one under the
@@ -140,7 +235,8 @@ const PreviewCSS = `#go-slides-preview{margin:0 auto}` +
 // Render builds the deck's preview.
 func Render(r Request) Result {
 	m := r.fs()
-	res := Result{Diagnostics: []Diagnostic{}, Elements: []deck.Element{}, Images: []deck.Image{}, Digest: Digest(r.Source)}
+	res := Result{Diagnostics: []Diagnostic{}, Elements: []deck.Element{}, Images: []deck.Image{}}
+	res.Digest = digestOf(r, nil)
 	cfg, err := r.config(m)
 	if err != nil {
 		res.Diagnostics = Diagnose(err, r.Path, r.Source)
@@ -186,6 +282,7 @@ func Render(r Request) Result {
 		res.Elements = els
 		res.Images = append(res.Images, b.Deck.Images()...)
 	}
+	res.Digest = digestOf(r, b.Deck)
 	return res
 }
 

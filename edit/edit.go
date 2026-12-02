@@ -25,8 +25,8 @@ type TextEdit struct {
 	End   int    `json:"end"`
 	Text  string `json:"text"`
 	// StartUTF16 and EndUTF16 are Start and End in UTF-16 code units of the
-	// source, for JavaScript hosts. Plan in the editor package fills them; Apply
-	// and Inverse ignore them, and Inverse does not fill them.
+	// source, for JavaScript hosts. Plan in the editor package fills them, and
+	// Inverse fills them for the edited text; Apply ignores them.
 	StartUTF16 int `json:"startUtf16"`
 	EndUTF16   int `json:"endUtf16"`
 }
@@ -90,6 +90,8 @@ func Apply(src string, edits []TextEdit) (string, error) {
 }
 
 // Inverse returns the edits that, applied to Apply(src, edits), give src back.
+// Their offsets are in the edited text, in bytes and in UTF-16 code units
+// (StartUTF16, EndUTF16), so a JavaScript host can undo with them.
 func Inverse(src string, edits []TextEdit) ([]TextEdit, error) {
 	if err := check(len(src), edits); err != nil {
 		return nil, err
@@ -101,7 +103,31 @@ func Inverse(src string, edits []TextEdit) ([]TextEdit, error) {
 		inv[i] = TextEdit{Start: s, End: s + len(e.Text), Text: src[e.Start:e.End]}
 		shift += len(e.Text) - (e.End - e.Start)
 	}
+	// The offsets of the edited text, which is where the inverse applies. The
+	// edits are in order and apart, so one pass counts the units once. Apply
+	// cannot fail: check, its only refusal, passed above.
+	after, _ := Apply(src, edits)
+	pos, units := 0, 0
+	for i := range inv {
+		units += utf16Len(after[pos:inv[i].Start])
+		inv[i].StartUTF16 = units
+		units += utf16Len(after[inv[i].Start:inv[i].End])
+		inv[i].EndUTF16 = units
+		pos = inv[i].End
+	}
 	return inv, nil
+}
+
+// utf16Len is the length of s in UTF-16 code units.
+func utf16Len(s string) int {
+	n := 0
+	for _, r := range s {
+		n++
+		if r >= 0x10000 {
+			n++
+		}
+	}
+	return n
 }
 
 // Op is a gesture the package can plan.

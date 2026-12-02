@@ -1165,7 +1165,10 @@ the renderer reads, and `Background` for a `bg` image). Both are lists, never
 `quote`, `html`, `table`, `math`, `other`. Offsets are bytes in the Go API; for
 a JavaScript host the JSON also carries the same offsets in UTF-16 code units
 (`spanUtf16` of an element, `altUtf16` of an image, `startUtf16` and `endUtf16`
-of an edit). `Result.Digest` identifies the text the ids were read from.
+of an edit). `Result.Digest` identifies what the ids were read from: the layout the deck
+parses to (so a template that reads `env` or `now` and adds a block makes the
+gesture `stale`), the source, its path and the request's project files and
+directory listings (`Lang` and `HTML` do not shift ids). `edit.Inverse` carries UTF-16 offsets for the edited text.
 
 `editor.Plan(req, editor.Gesture{Op: "resize", ID: "s1.b0.i0", Digest: r.Digest, Width: &editor.Size{Value: 320}})`
 returns `PlanResult{Edits, Error, Code, Diagnostics}`: the `TextEdit`s that

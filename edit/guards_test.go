@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf16"
 
 	"github.com/go-slides/slides/deck"
 )
@@ -41,6 +42,37 @@ func TestPlanRefusesWhatDoesNotReadBack(t *testing.T) {
 	d := parse(t, src)
 	if _, err := Plan(src, d, Resize{Image: "s0.b0.i0", Width: px(5)}); !errors.Is(err, ErrUnsafe) {
 		t.Errorf("got %v, want ErrUnsafe", err)
+	}
+}
+
+// The inverse's UTF-16 offsets are those of the edited text, astral characters
+// before and between the edits included.
+func TestInverseUTF16(t *testing.T) {
+	src := "a\U0001F600bécd\U0001F600ef"
+	edits := []TextEdit{
+		{Start: len("a\U0001F600"), End: len("a\U0001F600b"), Text: "XYZ"},
+		{Start: len("a\U0001F600béc"), End: len("a\U0001F600bécd\U0001F600"), Text: "\U0001F601"},
+	}
+	edited, err := Apply(src, edits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv, err := Inverse(src, edits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if back, _ := Apply(edited, inv); back != src {
+		t.Fatalf("inverse does not undo: %q", back)
+	}
+	for i, e := range inv {
+		s16 := len(utf16.Encode([]rune(edited[:e.Start])))
+		e16 := len(utf16.Encode([]rune(edited[:e.End])))
+		if e.StartUTF16 != s16 || e.EndUTF16 != e16 {
+			t.Errorf("edit %d: %d-%d, want %d-%d", i, e.StartUTF16, e.EndUTF16, s16, e16)
+		}
+	}
+	if inv[0].StartUTF16 != 3 {
+		t.Errorf("first start %d, want 3", inv[0].StartUTF16)
 	}
 }
 
