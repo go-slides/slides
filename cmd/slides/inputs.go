@@ -48,7 +48,16 @@ func (o *options) forJob(j job) (*options, error) {
 			// never written outside the output directory
 			return nil, fmt.Errorf("%s is not under the input directory %s", j.path, j.dir)
 		}
-		c.mirrorBase = strings.TrimSuffix(filepath.Join(o.output, rel), filepath.Ext(rel))
+		// The base is the deck's path without its extension. When that leaves
+		// no name, or "." or ".." (the input directory itself, a deck named
+		// "..md" or "..."), joining it under the output would clean it to the
+		// output directory or its parent, and the build would write beside
+		// the output instead of inside it.
+		stem := strings.TrimSuffix(rel, filepath.Ext(rel))
+		if name := filepath.Base(stem); stem == "" || name == "." || name == ".." {
+			return nil, fmt.Errorf("%s has no file name to mirror under %s", j.path, o.output)
+		}
+		c.mirrorBase = filepath.Join(o.output, stem)
 		c.mirrored = true
 		c.output = ""
 	}
