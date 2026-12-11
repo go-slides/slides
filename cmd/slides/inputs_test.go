@@ -315,7 +315,9 @@ func FuzzForJob(f *testing.F) {
 			return
 		}
 		rel, rerr := filepath.Rel(output, got.mirrorBase)
-		if rerr != nil || !filepath.IsLocal(rel) {
+		// IsLocal(".") is true: a base equal to the output would write
+		// "<output>.html" beside it, so it is outside too.
+		if rerr != nil || !filepath.IsLocal(rel) || rel == "." {
 			t.Fatalf("forJob(dir=%q, path=%q, output=%q) = %q: outside the output", dir, path, output, got.mirrorBase)
 		}
 	})
