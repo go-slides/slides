@@ -3,46 +3,46 @@ module github.com/go-slides/slides
 go 1.27.4
 
 require (
-	github.com/at-wat/ebml-go v0.19.4
-	github.com/coder/websocket v1.8.15
+	github.com/at-wat/ebml-go v0.19.5
+	github.com/coder/websocket v1.8.16
 	github.com/fsnotify/fsnotify v1.10.1
-	github.com/go-avkit/avkit v0.19.1
-	github.com/go-avkit/decode v0.16.2
+	github.com/go-avkit/avkit v0.25.1
+	github.com/go-avkit/decode v0.20.4
 	github.com/go-compressions/xz v0.3.1
-	github.com/go-filesystems/inflight v0.7.0
+	github.com/go-filesystems/inflight v0.8.3
 	github.com/go-gfx/oksvg v0.4.0
-	github.com/go-git/go-git/v5 v5.19.3
+	github.com/go-git/go-git/v5 v5.19.4
 	github.com/go-icons/twemoji v0.1.0
 	github.com/go-odf/odf v0.11.0
-	github.com/go-ooxml/ooxml v0.9.0
+	github.com/go-ooxml/ooxml v0.9.1
 	github.com/go-ooxml/opc v0.2.1
 	github.com/go-opentype/fonts v0.14.0
-	github.com/go-opentype/opentype v0.25.0
-	github.com/go-pdfkit/pdfkit v0.26.0
-	github.com/go-pdfkit/reader v0.20.0
+	github.com/go-opentype/opentype v0.27.0
+	github.com/go-pdfkit/pdfkit v0.28.0
+	github.com/go-pdfkit/reader v0.22.0
 	github.com/go-richdoc/richdoc v0.10.0
 	github.com/go-rouge/rouge v0.9.0
-	github.com/go-tex/math v0.50.0
+	github.com/go-tex/math v0.68.0
 	github.com/go-webengine/engine v0.49.5
 	github.com/go-widgets/vt v0.1.0
 	github.com/hashicorp/hcl/v2 v2.25.0
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0
-	github.com/srwiley/rasterx v0.0.0-20220730225603-2ab79fcdd4ef
-	github.com/ulikunitz/xz v0.5.17
-	github.com/yuin/goldmark/v2 v2.1.16
+	github.com/srwiley/rasterx v0.0.0-20261128054241-78f2104be592
+	github.com/ulikunitz/xz v0.5.18
+	github.com/yuin/goldmark/v2 v2.1.17
 	github.com/zclconf/go-cty v1.20.0
 	go.yaml.in/yaml/v4 v4.0.0
-	golang.org/x/image v0.47.0
-	golang.org/x/mod v0.43.0
-	golang.org/x/net v0.63.0
-	golang.org/x/sys v0.50.0
+	golang.org/x/image v0.49.0
+	golang.org/x/mod v0.44.0
+	golang.org/x/net v0.65.0
+	golang.org/x/sys v0.51.0
 	rsc.io/pdf v0.1.1
 )
 
 require (
 	dario.cat/mergo v1.0.0 // indirect
-	github.com/Eyevinn/mp4ff v0.62.1 // indirect
+	github.com/Eyevinn/mp4ff v0.63.0 // indirect
 	github.com/Microsoft/go-winio v0.6.2 // indirect
 	github.com/ProtonMail/go-crypto v1.1.6 // indirect
 	github.com/agext/levenshtein v1.2.1 // indirect
@@ -62,7 +62,8 @@ require (
 	github.com/evanw/esbuild v0.28.2 // indirect
 	github.com/go-avkit/bitstream v0.4.0 // indirect
 	github.com/go-avkit/h264 v0.15.0 // indirect
-	github.com/go-avkit/h265 v0.24.0 // indirect
+	github.com/go-avkit/h265 v0.24.2 // indirect
+	github.com/go-avkit/vpx v0.5.2 // indirect
 	github.com/go-browserhttp/browserhttp v0.2.0 // indirect
 	github.com/go-dsp/signal v0.2.0 // indirect
 	github.com/go-fft/fft v0.45.0 // indirect
@@ -80,10 +81,10 @@ require (
 	github.com/go-numerics/special v0.4.0 // indirect
 	github.com/go-regexp/engine v0.4.2 // indirect
 	github.com/go-ruby-regexp/regexp v0.2.1 // indirect
-	github.com/go-simd/floats v0.33.0 // indirect
+	github.com/go-simd/floats v0.44.0 // indirect
 	github.com/go-simd/highway v0.0.14 // indirect
 	github.com/go-sourcemap/sourcemap v2.1.4+incompatible // indirect
-	github.com/go-videodsp/kernels v0.21.0 // indirect
+	github.com/go-videodsp/kernels v0.26.0 // indirect
 	github.com/go-webengine/esbuildsandbox v0.1.0 // indirect
 	github.com/go-widgets/painter v0.17.1 // indirect
 	github.com/golang/groupcache v0.0.0-20241129210726-2c02b8208cf8 // indirect
@@ -98,19 +99,18 @@ require (
 	github.com/mewpkg/term v0.0.0-20241026122259-37a80af23985 // indirect
 	github.com/mitchellh/go-wordwrap v1.0.1 // indirect
 	github.com/pion/opus v0.1.0 // indirect
-	github.com/pjbgf/sha1cd v0.7.0 // indirect
+	github.com/pjbgf/sha1cd v0.8.0 // indirect
 	github.com/refraction-networking/utls v1.8.2 // indirect
 	github.com/sergi/go-diff v1.3.2-0.20230802210424-5b0b94c5c0d3 // indirect
 	github.com/skeema/knownhosts v1.3.1 // indirect
 	github.com/tannevaled/gobig2 v0.2.0 // indirect
 	github.com/tetratelabs/wazero v1.12.0 // indirect
-	github.com/thesyncim/govpx v0.0.0-20261018202535-159dce5b931a // indirect
 	github.com/tphakala/go-mp3 v0.3.0 // indirect
 	github.com/tphakala/simd v1.16.0 // indirect
 	github.com/xanzy/ssh-agent v0.3.3 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
+	golang.org/x/crypto v0.61.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
-	golang.org/x/tools v0.52.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
+	golang.org/x/tools v0.53.0 // indirect
 	gopkg.in/warnings.v0 v0.1.2 // indirect
 )
